@@ -115,11 +115,13 @@ try {
     }
     Write-Host "✓ W-music установлен!" -ForegroundColor Green
 
-    Write-Host "Настройка прав фонового воспроизведения..."
+    Write-Host "Настройка прав фонового воспроизведения и автообновлений..."
+    & $adb -s $target shell pm enable com.android.packageinstaller | Out-Null
     & $adb -s $target shell dumpsys deviceidle whitelist "+$Pkg" | Out-Null
     & $adb -s $target shell cmd appops set $Pkg RUN_IN_BACKGROUND allow | Out-Null
     & $adb -s $target shell cmd appops set $Pkg RUN_ANY_IN_BACKGROUND allow | Out-Null
     & $adb -s $target shell cmd appops set $Pkg WAKE_LOCK allow | Out-Null
+    & $adb -s $target shell cmd appops set $Pkg REQUEST_INSTALL_PACKAGES allow | Out-Null
     & $adb -s $target shell am start -n "$Pkg/.MainActivity" | Out-Null
 
     Write-Host "✓ Готово! W-music запущен на часах." -ForegroundColor Green

@@ -69,10 +69,12 @@ case "$OUT" in
   *) echo "Ошибка установки: $OUT" >&2; exit 1 ;;
 esac
 
+"$ADB" -s "$TARGET" shell pm enable com.android.packageinstaller >/dev/null 2>&1 || true
 "$ADB" -s "$TARGET" shell dumpsys deviceidle whitelist "+$PKG" >/dev/null 2>&1 || true
 "$ADB" -s "$TARGET" shell cmd appops set "$PKG" RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true
 "$ADB" -s "$TARGET" shell cmd appops set "$PKG" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1 || true
 "$ADB" -s "$TARGET" shell cmd appops set "$PKG" WAKE_LOCK allow >/dev/null 2>&1 || true
+"$ADB" -s "$TARGET" shell cmd appops set "$PKG" REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1 || true
 "$ADB" -s "$TARGET" shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
 
 echo "✓ Готово! W-music запущен на часах."

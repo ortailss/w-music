@@ -114,6 +114,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private String renderedPlayerTrackId = null;
     private final Set<String> likedTrackIds = Collections.synchronizedSet(new HashSet<>());
     private boolean likesSynced = false;
+    private UpdateManager.CheckResult cachedUpdate = null;
 
     private ArcProgressView playerArcView;
     private TextView playerTitleView;
@@ -1493,7 +1494,55 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.1.1"));
+        // In-app self-update straight from GitHub Releases!
+        final boolean hasNew = cachedUpdate != null && cachedUpdate.updateAvailable;
+        final LinearLayout updPill = (LinearLayout) makePill(
+                hasNew ? L10n.tf("upd_avail", cachedUpdate.latestTag) : L10n.t("upd_check"),
+                "W-music v1.2.0 • GitHub Releases",
+                hasNew ? C_ACCENT_DARK : C_CARD, hasNew ? C_ACCENT : C_TEXT, null);
+        final TextView updTitleTv = (TextView) updPill.getChildAt(0);
+        final TextView updSubTv = (TextView) updPill.getChildAt(1);
+        updPill.setOnClickListener(v -> {
+            if (cachedUpdate != null && cachedUpdate.updateAvailable) {
+                final String url = cachedUpdate.apkUrl;
+                updTitleTv.setText(L10n.t("upd_downloading"));
+                netExec.execute(() -> {
+                    try {
+                        UpdateManager.downloadVerifyAndInstall(this, url,
+                                msg -> ui.post(() -> updSubTv.setText(msg)));
+                    } catch (Throwable t) {
+                        DiagLog.e("UPD", "install failed", t);
+                        ui.post(() -> {
+                            updTitleTv.setText(L10n.t("upd_check"));
+                            updSubTv.setText("Err: " + t.getMessage());
+                        });
+                    }
+                });
+            } else {
+                updSubTv.setText(L10n.t("upd_checking"));
+                netExec.execute(() -> {
+                    try {
+                        UpdateManager.CheckResult r = UpdateManager.checkLatest(this);
+                        cachedUpdate = r;
+                        ui.post(() -> {
+                            if (r.updateAvailable) {
+                                updTitleTv.setText(L10n.tf("upd_avail", r.latestTag));
+                                updTitleTv.setTextColor(C_ACCENT);
+                                updSubTv.setText("Tap to install (" + r.currentVersion + " → " + r.latestTag + ")");
+                            } else {
+                                updSubTv.setText(L10n.tf("upd_latest", r.currentVersion));
+                            }
+                        });
+                    } catch (Throwable t) {
+                        DiagLog.e("UPD", "check failed", t);
+                        ui.post(() -> updSubTv.setText("Err: " + t.getMessage()));
+                    }
+                });
+            }
+        });
+        col.addView(updPill);
+
+        col.addView(makeMutedNote("W-music v1.2.0"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);

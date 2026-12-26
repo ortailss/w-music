@@ -90,6 +90,16 @@ public final class L10n {
         add("random_mix", "🎲 Random Mix", "🎲 Случайный микс", "🎲 随机电台", "🎲 Mix aleatorio", "🎲 Zufallsmix");
         add("sc_likes", "♥ SoundCloud Likes", "♥ Лайки SoundCloud", "♥ SoundCloud 喜欢", "♥ Favoritos SoundCloud", "♥ SoundCloud Likes");
         add("sc_tracks", "♫ User Tracks", "♫ Треки профиля", "♫ 用户曲目", "♫ Pistas del perfil", "♫ Profil-Titel");
+        add("upd_check", "⬆ Check updates", "⬆ Проверить обновления", "⬆ 检查更新", "⬆ Buscar actualizaciones", "⬆ Updates prüfen");
+        add("upd_checking", "Checking GitHub...", "Проверка GitHub...", "正在检查更新...", "Comprobando...", "Prüfe GitHub...");
+        add("upd_latest", "✓ Up to date (%s)", "✓ Актуальная версия (%s)", "✓ 已是最新版 (%s)", "✓ Actualizado (%s)", "✓ Aktuell (%s)");
+        add("upd_avail", "⬇ Update to %s", "⬇ Обновить до %s", "⬇ 更新到 %s", "⬇ Actualizar a %s", "⬇ Update auf %s");
+        add("upd_enable_adb", "Enable Wi-Fi Debugging & tap again", "Включите «Отладку по Wi-Fi» и нажмите снова", "请开启 Wi-Fi 调试后重试", "Activa Depuración Wi-Fi y reintenta", "WLAN-Debugging aktivieren & erneut tippen");
+        add("upd_downloading", "Downloading APK...", "Скачивание APK...", "下载安装包...", "Descargando APK...", "Lade APK...");
+        add("upd_verifying", "Verifying signature...", "Проверка подписи...", "校验签名...", "Verificando firma...", "Prüfe Signatur...");
+        add("upd_adb_connect", "Connecting local ADB...", "Подключение к ADB...", "连接本地 ADB...", "Conectando ADB...", "Verbinde ADB...");
+        add("upd_installing", "Installing update...", "Установка обновления...", "正在安装...", "Instalando...", "Installiere...");
+        add("upd_confirm", "Confirm install on screen", "Подтвердите установку", "请在屏幕确认安装", "Confirma instalación", "Installation bestätigen");
     }
 
     private static void add(String key, String en, String ru, String zh, String es, String de) {

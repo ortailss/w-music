@@ -413,12 +413,14 @@ def main():
             raise RuntimeError(f"Ошибка установки: {out}")
         print("✓ W-music установлен!")
 
-        print("[4/5] Выдача прав для стабильного фона (Doze whitelist + WakeLock)...")
+        print("[4/5] Выдача прав для стабильного фона и автообновлений...")
         for c in [
+            "pm enable com.android.packageinstaller",
             f"dumpsys deviceidle whitelist +{PKG}",
             f"cmd appops set {PKG} RUN_IN_BACKGROUND allow",
             f"cmd appops set {PKG} RUN_ANY_IN_BACKGROUND allow",
             f"cmd appops set {PKG} WAKE_LOCK allow",
+            f"cmd appops set {PKG} REQUEST_INSTALL_PACKAGES allow",
         ]:
             adb.shell(c)
         print("[5/5] Запуск W-music на часах...")
