@@ -1437,7 +1437,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         final boolean hasNew = cachedUpdate != null && cachedUpdate.updateAvailable;
         final LinearLayout updPill = (LinearLayout) makePill(
                 hasNew ? L10n.tf("upd_avail", cachedUpdate.latestTag) : L10n.t("upd_check"),
-                "W-music v1.2.2 • GitHub Releases",
+                "W-music v1.2.3 • GitHub Releases",
                 hasNew ? C_ACCENT_DARK : C_CARD, hasNew ? C_ACCENT : C_TEXT, null);
         final TextView updTitleTv = (TextView) updPill.getChildAt(0);
         final TextView updSubTv = (TextView) updPill.getChildAt(1);
@@ -1561,7 +1561,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.2.2"));
+        col.addView(makeMutedNote("W-music v1.2.3"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);

@@ -15,8 +15,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -186,10 +190,105 @@ public final class UpdateManager {
         }
 
         byte[] expectedSha = firstCertSha256(installed);
-        byte[] actualSha = firstCertSha256(archive);
-        if (expectedSha == null || actualSha == null || !MessageDigest.isEqual(expectedSha, actualSha)) {
-            throw new SecurityException("APK signing certificate mismatch!");
+        if (expectedSha == null) {
+            throw new SecurityException("Cannot read installed signing certificate");
         }
+        byte[] actualSha = firstCertSha256(archive);
+        if (actualSha != null) {
+            if (!MessageDigest.isEqual(expectedSha, actualSha)) {
+                throw new SecurityException("APK signing certificate mismatch!");
+            }
+            return;
+        }
+        // Android 9/10 EMUI/HarmonyOS bug: getPackageArchiveInfo often returns null signingInfo for v2/v3-only APKs.
+        // Fall back to direct APK Signing Block v2/v3 certificate pinning; pm install then verifies full APK cryptographically.
+        verifyApkV2V3CertPin(apkFile, expectedSha);
+    }
+
+    public static void verifyApkV2V3CertPin(File apkFile, byte[] expectedSha256) throws Exception {
+        byte[] block;
+        try (RandomAccessFile raf = new RandomAccessFile(apkFile, "r")) {
+            long size = raf.length();
+            int tailLen = (int) Math.min(size, 65557L);
+            byte[] tail = new byte[tailLen];
+            raf.seek(size - tailLen);
+            raf.readFully(tail);
+            int eocd = -1;
+            for (int i = tailLen - 22; i >= 0; i--) {
+                if (tail[i] == 0x50 && tail[i + 1] == 0x4b && tail[i + 2] == 0x05 && tail[i + 3] == 0x06) {
+                    int clen = (tail[i + 20] & 0xff) | ((tail[i + 21] & 0xff) << 8);
+                    if (i + 22 + clen == tailLen) { eocd = i; break; }
+                }
+            }
+            if (eocd < 0) throw new SecurityException("ZIP EOCD not found");
+            long cdOffset = ByteBuffer.wrap(tail, eocd + 16, 4).order(ByteOrder.LITTLE_ENDIAN).getInt() & 0xffffffffL;
+            if (cdOffset < 32 || cdOffset > size) throw new SecurityException("Bad Central Directory offset");
+
+            byte[] footer = new byte[24];
+            raf.seek(cdOffset - 24);
+            raf.readFully(footer);
+            if (!"APK Sig Block 42".equals(new String(footer, 8, 16, StandardCharsets.US_ASCII))) {
+                throw new SecurityException("Missing APK Sig Block v2/v3");
+            }
+            long blockSize = ByteBuffer.wrap(footer, 0, 8).order(ByteOrder.LITTLE_ENDIAN).getLong();
+            if (blockSize < 24 || blockSize > 4L * 1024L * 1024L || cdOffset - blockSize - 8 < 0) {
+                throw new SecurityException("Invalid APK Sig Block size");
+            }
+            block = new byte[(int) (blockSize + 8)];
+            raf.seek(cdOffset - blockSize - 8);
+            raf.readFully(block);
+            long headSize = ByteBuffer.wrap(block, 0, 8).order(ByteOrder.LITTLE_ENDIAN).getLong();
+            if (headSize != blockSize) throw new SecurityException("Corrupted APK Sig Block");
+        }
+
+        ByteBuffer bb = ByteBuffer.wrap(block).order(ByteOrder.LITTLE_ENDIAN);
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        int pos = 8;
+        int end = block.length - 24;
+        while (pos + 12 <= end) {
+            long pairLenL = bb.getLong(pos);
+            pos += 8;
+            if (pairLenL < 4 || pos + pairLenL > end) break;
+            int pairLen = (int) pairLenL;
+            int id = bb.getInt(pos);
+            int valOff = pos + 4;
+            int valEnd = pos + pairLen;
+            pos = valEnd;
+            if (id != 0x7109871a && id != 0xf05368c0) continue;
+            if (valOff + 4 > valEnd) continue;
+            int signersLen = bb.getInt(valOff);
+            int sp = valOff + 4;
+            int sEnd = Math.min(valEnd, sp + signersLen);
+            while (sp + 4 <= sEnd) {
+                int signerLen = bb.getInt(sp);
+                sp += 4;
+                if (signerLen < 4 || sp + signerLen > sEnd) break;
+                int signerEnd = sp + signerLen;
+                int sdLen = bb.getInt(sp);
+                int sdp = sp + 4;
+                sp = signerEnd;
+                if (sdLen < 8 || sdp + sdLen > signerEnd) continue;
+                int sdEnd = sdp + sdLen;
+                int digestsLen = bb.getInt(sdp);
+                int cp = sdp + 4 + digestsLen;
+                if (digestsLen < 0 || cp + 4 > sdEnd) continue;
+                int certsLen = bb.getInt(cp);
+                cp += 4;
+                int cEnd = Math.min(sdEnd, cp + certsLen);
+                while (cp + 4 <= cEnd) {
+                    int certLen = bb.getInt(cp);
+                    cp += 4;
+                    if (certLen <= 0 || cp + certLen > cEnd) break;
+                    md.reset();
+                    md.update(block, cp, certLen);
+                    if (MessageDigest.isEqual(expectedSha256, md.digest())) {
+                        return;
+                    }
+                    cp += certLen;
+                }
+            }
+        }
+        throw new SecurityException("APK signing certificate mismatch!");
     }
 
     @SuppressWarnings("deprecation")
