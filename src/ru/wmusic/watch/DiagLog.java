@@ -37,9 +37,9 @@ public final class DiagLog {
     private static final String KEY_AUTO_UPLOAD = "auto_upload_enabled";
     private static final long MAX_LOG_BYTES = 128 * 1024;
 
-    // Default dev collector endpoints (LAN first, then Tailscale fallback)
-    public static final String DEFAULT_LAN_URL = "http://192.168.1.112:8765/api/logs";
-    public static final String DEFAULT_TS_URL = "http://100.123.8.106:8765/api/logs";
+    // Optional custom log collector URL (empty by default in public builds for privacy)
+    public static final String DEFAULT_LAN_URL = "";
+    public static final String DEFAULT_TS_URL = "";
 
     private static final Object LOCK = new Object();
     private static final ExecutorService UPLOAD_EXEC = Executors.newSingleThreadExecutor();
@@ -242,9 +242,12 @@ public final class DiagLog {
             }
             SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             String custom = sp.getString(KEY_UPLOAD_URL, "");
-            String[] urls = (custom != null && !custom.isEmpty())
-                    ? new String[]{custom, DEFAULT_LAN_URL, DEFAULT_TS_URL}
-                    : new String[]{DEFAULT_LAN_URL, DEFAULT_TS_URL};
+            if (custom == null || custom.trim().isEmpty()) {
+                lastUploadStatus = "URL не задан";
+                if (cb != null) cb.onDone(false, lastUploadStatus);
+                return;
+            }
+            String[] urls = new String[]{custom.trim()};
 
             String lastErr = "нет сети";
             for (String target : urls) {

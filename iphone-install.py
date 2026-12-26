@@ -17,10 +17,13 @@ import time
 import urllib.request
 
 DEFAULT_APK_URLS = [
-    "http://192.168.1.112:8765/W-music.apk",
-    "http://100.123.8.106:8765/W-music.apk",
     "https://github.com/ortailss/w-music/releases/latest/download/W-music.apk",
 ]
+ALLOWED_PUBLIC_HOSTS = {
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+}
 PKG = "ru.wmusic.watch"
 MAX_APK_BYTES = 100 * 1024 * 1024
 
@@ -303,8 +306,15 @@ def open_apk_stream(custom_url=None):
     for u in urls:
         try:
             print(f"Загрузка APK: {u}")
-            req = urllib.request.Request(u, headers={"User-Agent": "WMusicInstaller-iOS/0.1"})
-            return urllib.request.urlopen(req, timeout=15)
+            req = urllib.request.Request(u, headers={"User-Agent": "WMusicInstaller/1.0"})
+            resp = urllib.request.urlopen(req, timeout=20)
+            if not custom_url:
+                import urllib.parse
+                final_host = (urllib.parse.urlparse(resp.geturl()).hostname or "").lower()
+                if final_host not in ALLOWED_PUBLIC_HOSTS:
+                    resp.close()
+                    raise RuntimeError(f"Неожиданный хост редиректа: {final_host}")
+            return resp
         except Exception as e:
             last_err = e
     raise RuntimeError(f"Не удалось скачать W-music.apk: {last_err}")

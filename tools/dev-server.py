@@ -112,8 +112,9 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     print(f"W-music dev server listening on 0.0.0.0:{PORT}")
-    print(f"  APK:       http://192.168.1.112:{PORT}/W-music.apk")
-    print(f"  Installer: http://192.168.1.112:{PORT}/iphone-install.py")
-    print(f"  Logs POST: http://192.168.1.112:{PORT}/api/logs -> {LOG_DIR}/latest.log")
+    print(f"  APK:       http://<your-lan-ip>:{PORT}/W-music.apk")
+    print(f"  Installer: http://<your-lan-ip>:{PORT}/iphone-install.py")
+    print(f"  Site:      http://<your-lan-ip>:{PORT}/site/")
+    print(f"  Logs POST: http://<your-lan-ip>:{PORT}/api/logs -> {LOG_DIR}/latest.log")
     sys.stdout.flush()
     srv.serve_forever()
