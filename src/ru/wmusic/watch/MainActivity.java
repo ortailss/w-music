@@ -63,7 +63,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private static final int C_ACCENT_DARK = 0xFF103826;
     private static final int C_YELLOW = 0xFFFFCC00;
     private static final int C_TEXT = 0xFFFFFFFF;
-    private static final int C_MUTED = 0xFF98A2B3;
+    private static final int C_MUTED = 0xFFD0DAE8; // Crisp high-contrast silver for small AMOLED watch text
     private static final int C_DANGER = 0xFF5C1E26;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -973,7 +973,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dp(18), dp(14), dp(18), dp(10));
+        col.setPadding(dp(18), dp(11), dp(18), dp(14));
 
         // Row 1: Compact status + time ("● ОФЛАЙН • 1:12/3:19")
         playerStatusTimeView = new TextView(this);
@@ -1002,10 +1002,10 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerArtistView.setSingleLine(true);
         playerArtistView.setEllipsize(TextUtils.TruncateAt.END);
         playerArtistView.setGravity(Gravity.CENTER);
-        playerArtistView.setPadding(dp(16), 0, dp(16), dp(6));
+        playerArtistView.setPadding(dp(16), 0, dp(16), dp(4));
         col.addView(playerArtistView);
 
-        // Row 4: Main transport [Prev 42dp] [Play/Pause 56dp] [Next 42dp]
+        // Row 4: Main transport [Prev 42dp] [Play/Pause 54dp] [Next 42dp]
         LinearLayout ctrl = new LinearLayout(this);
         ctrl.setOrientation(LinearLayout.HORIZONTAL);
         ctrl.setGravity(Gravity.CENTER);
@@ -1020,18 +1020,18 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             if (player != null) player.next();
         });
 
-        LinearLayout.LayoutParams mpMid = new LinearLayout.LayoutParams(dp(56), dp(56));
+        LinearLayout.LayoutParams mpMid = new LinearLayout.LayoutParams(dp(54), dp(54));
         mpMid.setMargins(dp(14), 0, dp(14), 0);
         ctrl.addView(prevBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
         ctrl.addView(playerPlayBtn, mpMid);
         ctrl.addView(nextBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
         col.addView(ctrl);
 
-        // Row 5: Yandex track actions [Dislike] [Download/Delete] [Like] — hidden for direct local files!
+        // Row 5: Track actions
         playerActionsRow = new LinearLayout(this);
         playerActionsRow.setOrientation(LinearLayout.HORIZONTAL);
         playerActionsRow.setGravity(Gravity.CENTER);
-        playerActionsRow.setPadding(0, dp(6), 0, 0);
+        playerActionsRow.setPadding(0, dp(5), 0, 0);
 
         playerDislikeBtn = new VectorIconBtn(this, IconType.DISLIKE, C_CARD, C_MUTED, v -> {
             Track active = player != null ? player.getCurrentTrack() : null;
@@ -1058,7 +1058,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         LinearLayout volRow = new LinearLayout(this);
         volRow.setOrientation(LinearLayout.HORIZONTAL);
         volRow.setGravity(Gravity.CENTER);
-        volRow.setPadding(0, dp(6), 0, 0);
+        volRow.setPadding(0, dp(4), 0, 0);
 
         VectorIconBtn volDown = new VectorIconBtn(this, IconType.MINUS, C_CARD, C_TEXT, v -> stepVolume(-1));
         playerVolView = new TextView(this);
@@ -1070,17 +1070,17 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         volTxtLp.setMargins(dp(5), 0, dp(5), 0);
         VectorIconBtn volUp = new VectorIconBtn(this, IconType.PLUS, C_CARD, C_TEXT, v -> stepVolume(1));
 
-        volRow.addView(volDown, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        volRow.addView(volDown, new LinearLayout.LayoutParams(dp(26), dp(26)));
         volRow.addView(playerVolView, volTxtLp);
-        volRow.addView(volUp, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        volRow.addView(volUp, new LinearLayout.LayoutParams(dp(26), dp(26)));
         col.addView(volRow);
 
-        // Tiny tap-to-cycle mode chip at bottom ("Повтор: все" / "Повтор: 1" / "Shuffle")
+        // Crisp readable repeat/shuffle chip lifted well clear of the lower bezel
         playerModeChip = new TextView(this);
-        playerModeChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
-        playerModeChip.setTextColor(0xFF6B778C);
+        playerModeChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        playerModeChip.setTextColor(C_MUTED);
         playerModeChip.setGravity(Gravity.CENTER);
-        playerModeChip.setPadding(dp(8), dp(3), dp(8), dp(2));
+        playerModeChip.setPadding(dp(8), dp(2), dp(8), dp(4));
         playerModeChip.setOnClickListener(v -> {
             if (player != null) {
                 player.cycleRepeatMode();
@@ -1437,7 +1437,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         final boolean hasNew = cachedUpdate != null && cachedUpdate.updateAvailable;
         final LinearLayout updPill = (LinearLayout) makePill(
                 hasNew ? L10n.tf("upd_avail", cachedUpdate.latestTag) : L10n.t("upd_check"),
-                "W-music v1.2.3 • GitHub Releases",
+                "W-music v1.2.4 • GitHub Releases",
                 hasNew ? C_ACCENT_DARK : C_CARD, hasNew ? C_ACCENT : C_TEXT, null);
         final TextView updTitleTv = (TextView) updPill.getChildAt(0);
         final TextView updSubTv = (TextView) updPill.getChildAt(1);
@@ -1561,7 +1561,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.2.3"));
+        col.addView(makeMutedNote("W-music v1.2.4"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
@@ -1638,7 +1638,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView t2 = new TextView(this);
             t2.setText(subtitle);
-            t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             t2.setTextColor(C_MUTED);
             t2.setSingleLine(true);
             t2.setEllipsize(TextUtils.TruncateAt.END);
@@ -1670,7 +1670,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private TextView makeMutedNote(String text) {
         TextView tv = new TextView(this);
         tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tv.setTextColor(C_MUTED);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(dp(6), dp(4), dp(6), dp(6));
