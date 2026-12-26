@@ -90,22 +90,21 @@ def _gen_rsa_2048() -> dict:
 
 
 def load_or_create_rsa_key() -> dict:
-    # Reuse M-Кошелёк ADB key if already trusted by the watch!
+    # On iOS a-Shell, ~ (app container root) is read-only; ~/Documents and cwd are writable.
     candidates = [
         os.path.expanduser("~/Documents/.m_wallet_adbkey.json"),
         os.path.expanduser("~/Documents/.wmusic_adbkey.json"),
         os.path.abspath(".wmusic_adbkey.json"),
-        os.path.expanduser("~/.wmusic_adbkey.json"),
     ]
     for key_path in candidates:
-        if os.path.exists(key_path):
-            try:
+        try:
+            if os.path.exists(key_path):
                 with open(key_path, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 if all(k in data for k in ("n", "e", "d")) and int(data["n"]).bit_length() == 2048:
                     return {"n": int(data["n"]), "e": int(data["e"]), "d": int(data["d"])}
-            except Exception:
-                pass
+        except Exception:
+            pass
     key = _gen_rsa_2048()
     for key_path in candidates[1:]:
         try:
@@ -347,22 +346,20 @@ def auto_discover_adb():
 def main():
     print("=== W-music Installer (iPhone a-Shell / Python) ===")
     custom_apk = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1].startswith("http") else None
-    addr = input("Введите IP:ПОРТ часов (или Enter для автопоиска): ").strip()
-    if not addr:
-        found = auto_discover_adb()
-        if not found:
-            print("Часы не найдены. Проверьте: экран часов включён, VPN на iPhone выключен, Wi-Fi отладка активна.")
-            addr = input("Введите IP:ПОРТ часов вручную: ").strip()
-            if not addr:
-                return
-        elif len(found) == 1:
-            addr = found[0]
-            print(f"✓ Найдены часы: {addr}")
-        else:
-            for idx, item in enumerate(found, 1):
-                print(f"  {idx}) {item}")
-            pick = input("Выберите номер [1]: ").strip() or "1"
-            addr = found[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(found) else found[0]
+    found = auto_discover_adb()
+    if not found:
+        print("Часы не найдены автоматически. Проверьте: экран часов включён, VPN на iPhone выключен, Wi-Fi отладка активна.")
+        addr = input("Введите IP:ПОРТ часов вручную (например 192.168.1.121:5555): ").strip()
+        if not addr:
+            return
+    elif len(found) == 1:
+        addr = found[0]
+        print(f"✓ Найдены часы: {addr}")
+    else:
+        for idx, item in enumerate(found, 1):
+            print(f"  {idx}) {item}")
+        pick = input("Выберите номер [1]: ").strip() or "1"
+        addr = found[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(found) else found[0]
 
     print(f"Подключение к {addr}...")
     adb = ADB(addr)
