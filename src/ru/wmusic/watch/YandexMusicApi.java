@@ -166,6 +166,12 @@ public final class YandexMusicApi {
         DiagLog.i("API", (like ? "liked " : "unliked ") + trackId);
     }
 
+    public void dislikeTrack(String trackId) throws Exception {
+        String uid = ensureUid();
+        apiPostForm("/users/" + uid + "/dislikes/tracks/add-multiple", "track-ids=" + trackId);
+        DiagLog.i("API", "disliked " + trackId);
+    }
+
     public String resolveDirectMp3Url(String trackId, int targetKbps) throws Exception {
         JSONObject root = apiGet("/tracks/" + trackId + "/download-info");
         JSONArray list = root.getJSONArray("result");

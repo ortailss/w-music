@@ -69,6 +69,9 @@ public final class PlayerService extends Service {
     private final IBinder binder = new LocalBinder();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ioExec = Executors.newSingleThreadExecutor();
+    private final ExecutorService precacheExec = Executors.newSingleThreadExecutor();
+    private static final long STREAM_CACHE_MAX_BYTES = 35L * 1024 * 1024; // ~7-9 tracks LRU
+    private volatile int playGeneration = 0;
 
     private MediaPlayer mp;
     private MediaSession mediaSession;
@@ -323,27 +326,42 @@ public final class PlayerService extends Service {
         isPreparing = true;
         isPrepared = false;
         isPlaying = false;
+        final int gen = ++playGeneration;
         statusText = "Подготовка...";
         acquireTransitionLock();
         notifyUi();
 
         final Track target = track;
-        // Fast path: if offline file exists, start immediately on main thread without waking Wi-Fi!
+        // 1) Offline downloaded file -> instant start, zero Wi-Fi!
         String local = target.localPath;
         if (local == null || !new File(local).exists()) {
             local = store.getLocalPath(target.id);
         }
         if (local != null && new File(local).exists()) {
-            startMediaPlayer(target, local, true);
+            startMediaPlayer(target, local, true, false, gen);
             return;
         }
 
+        // 2) Already pre-cached in stream_cache -> instant start (~50ms), zero Wi-Fi!
+        String cached = store.getCachedPath(target.id);
+        if (cached != null) {
+            startMediaPlayer(target, cached, false, true, gen);
+            return;
+        }
+
+        // 3) Online track: burst-download to stream_cache (Race-to-Idle: faster than Stagefright HTTP buffer
+        //    and lets 2.4GHz Wi-Fi sleep immediately so Bluetooth headphones don't drop!)
         ioExec.execute(() -> {
             try {
-                final String dataSource = api.resolveDirectMp3Url(target.id, targetKbps);
-                mainHandler.post(() -> startMediaPlayer(target, dataSource, false));
+                if (gen != playGeneration) return;
+                File cacheFile = store.getCacheFileForId(target.id);
+                api.downloadTrackToFile(target, cacheFile, targetKbps);
+                store.trimStreamCache(STREAM_CACHE_MAX_BYTES);
+                if (gen != playGeneration) return;
+                mainHandler.post(() -> startMediaPlayer(target, cacheFile.getAbsolutePath(), false, true, gen));
             } catch (Throwable t) {
-                DiagLog.e("PLAYER", "resolve failed track=" + target.id, t);
+                DiagLog.e("PLAYER", "online fetch failed track=" + target.id, t);
+                if (gen != playGeneration) return;
                 mainHandler.post(() -> {
                     isPreparing = false;
                     releaseTransitionLock();
@@ -354,7 +372,33 @@ public final class PlayerService extends Service {
         });
     }
 
-    private void startMediaPlayer(Track track, String dataSource, boolean offline) {
+    private void scheduleNextTrackPrecache(final int gen) {
+        if (loopSingle || queue.size() <= 1) return;
+        int nextIdx = (currentIndex + 1) % queue.size();
+        final Track nextTrack = queue.get(nextIdx);
+        if (nextTrack == null || !Track.SOURCE_YANDEX.equals(nextTrack.source)) return;
+        if (store.getLocalPath(nextTrack.id) != null || store.getCachedPath(nextTrack.id) != null) return;
+
+        // Wait 2.5s after playback starts so Bluetooth A2DP stabilizes, then burst-fetch next 1 track
+        mainHandler.postDelayed(() -> {
+            if (gen != playGeneration || !isPlaying) return;
+            precacheExec.execute(() -> {
+                if (gen != playGeneration) return;
+                if (store.getLocalPath(nextTrack.id) != null || store.getCachedPath(nextTrack.id) != null) return;
+                try {
+                    File dest = store.getCacheFileForId(nextTrack.id);
+                    api.downloadTrackToFile(nextTrack, dest, targetKbps);
+                    store.trimStreamCache(STREAM_CACHE_MAX_BYTES);
+                    DiagLog.i("CACHE", "pre-cached next track=" + nextTrack.id);
+                } catch (Throwable t) {
+                    DiagLog.w("CACHE", "pre-cache skipped track=" + nextTrack.id + ": " + t.getMessage());
+                }
+            });
+        }, 2500L);
+    }
+
+    private void startMediaPlayer(Track track, String dataSource, boolean offline, boolean fromCache, final int gen) {
+        if (gen != playGeneration) return;
         releasePlayer();
         if (!requestAudioFocus()) {
             DiagLog.w("AUDIO", "AudioFocus denied");
@@ -371,10 +415,11 @@ public final class PlayerService extends Service {
             mp.setLooping(loopSingle);
             mp.setDataSource(dataSource);
             mp.setOnPreparedListener(player -> {
+                if (gen != playGeneration) return;
                 isPreparing = false;
                 isPrepared = true;
                 isPlaying = true;
-                statusText = offline ? "Офлайн" : "Онлайн";
+                statusText = offline ? "Офлайн" : (fromCache ? "Онлайн (кэш)" : "Онлайн");
                 if (pendingSeekMs > 0 && pendingSeekMs < player.getDuration() - 1000) {
                     try { player.seekTo(pendingSeekMs); } catch (Throwable ignored) {}
                 }
@@ -382,12 +427,16 @@ public final class PlayerService extends Service {
                 player.start();
                 releaseTransitionLock();
                 DiagLog.i("PLAYER", "STARTED track=" + track.id + " offline=" + offline
-                        + " dur=" + (player.getDuration() / 1000) + "s bat=" + getBatteryPct() + "%");
+                        + " cache=" + fromCache + " dur=" + (player.getDuration() / 1000)
+                        + "s bat=" + getBatteryPct() + "%");
                 updateMediaSession(track, PlaybackState.STATE_PLAYING);
                 enterForeground(track, track.artist);
                 mainHandler.removeCallbacks(heartbeatTask);
                 if (diagHeartbeatEnabled) {
                     mainHandler.postDelayed(heartbeatTask, HEARTBEAT_MS);
+                }
+                if (!offline) {
+                    scheduleNextTrackPrecache(gen);
                 }
                 notifyUi();
             });

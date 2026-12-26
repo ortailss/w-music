@@ -91,13 +91,16 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     // Smooth crown volume accumulator (no screen rebuild!)
     private float crownVolAccum = 0f;
     private String renderedPlayerTrackId = null;
+    private final java.util.Set<String> likedTrackIds = new java.util.HashSet<>();
 
     // Player live progress ticker
     private TextView playerTitleView;
     private TextView playerArtistView;
-    private TextView playerTimeView;
-    private TextView playerStatusView;
+    private TextView playerStatusTimeView;
     private VectorIconBtn playerPlayBtn;
+    private LinearLayout playerActionsRow;
+    private VectorIconBtn playerDownloadBtn;
+    private VectorIconBtn playerLikeBtn;
     private TextView playerVolView;
     private final Runnable playerTicker = new Runnable() {
         @Override
@@ -242,6 +245,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     renderedPlayerTrackId = id;
                     if (playerTitleView != null) playerTitleView.setText(cur.title);
                     if (playerArtistView != null) playerArtistView.setText(cur.artist);
+                    updatePlayerActionButtons(cur);
                 }
                 updatePlayerLiveViews();
             }
@@ -543,44 +547,39 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setBackgroundColor(C_BG);
-        col.setPadding(dp(20), dp(22), dp(20), dp(16));
+        col.setPadding(dp(18), dp(14), dp(18), dp(10));
 
-        // Source badge
-        playerStatusView = new TextView(this);
-        playerStatusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        playerStatusView.setTextColor(C_ACCENT);
-        playerStatusView.setGravity(Gravity.CENTER);
-        col.addView(playerStatusView);
+        // Row 1: Compact status + time on one line ("● ОФЛАЙН • 1:12 / 3:19")
+        playerStatusTimeView = new TextView(this);
+        playerStatusTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        playerStatusTimeView.setTextColor(C_ACCENT);
+        playerStatusTimeView.setGravity(Gravity.CENTER);
+        playerStatusTimeView.setSingleLine(true);
+        col.addView(playerStatusTimeView);
 
-        // Title & Artist
+        // Row 2 & 3: Track Title & Artist
         playerTitleView = new TextView(this);
         playerTitleView.setText(cur != null ? cur.title : "Нет трека");
-        playerTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        playerTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         playerTitleView.setTypeface(null, Typeface.BOLD);
         playerTitleView.setTextColor(C_TEXT);
         playerTitleView.setSingleLine(true);
         playerTitleView.setEllipsize(TextUtils.TruncateAt.END);
         playerTitleView.setGravity(Gravity.CENTER);
+        playerTitleView.setPadding(dp(10), dp(1), dp(10), 0);
         col.addView(playerTitleView);
 
         playerArtistView = new TextView(this);
         playerArtistView.setText(cur != null ? cur.artist : "");
-        playerArtistView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        playerArtistView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         playerArtistView.setTextColor(C_MUTED);
         playerArtistView.setSingleLine(true);
         playerArtistView.setEllipsize(TextUtils.TruncateAt.END);
         playerArtistView.setGravity(Gravity.CENTER);
+        playerArtistView.setPadding(dp(14), 0, dp(14), dp(6));
         col.addView(playerArtistView);
 
-        // Time progress
-        playerTimeView = new TextView(this);
-        playerTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        playerTimeView.setTextColor(C_MUTED);
-        playerTimeView.setGravity(Gravity.CENTER);
-        playerTimeView.setPadding(0, dp(4), 0, dp(8));
-        col.addView(playerTimeView);
-
-        // Main transport controls: [Prev]  [Play/Pause]  [Next] — crisp vector icons, zero emoji mismatch
+        // Row 4: Main transport controls [Prev 42dp] [Play/Pause 56dp] [Next 42dp]
         LinearLayout ctrl = new LinearLayout(this);
         ctrl.setOrientation(LinearLayout.HORIZONTAL);
         ctrl.setGravity(Gravity.CENTER);
@@ -595,57 +594,69 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             if (player != null) player.next();
         });
 
-        LinearLayout.LayoutParams mpMid = new LinearLayout.LayoutParams(dp(60), dp(60));
-        mpMid.setMargins(dp(12), 0, dp(12), 0);
-        ctrl.addView(prevBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout.LayoutParams mpMid = new LinearLayout.LayoutParams(dp(56), dp(56));
+        mpMid.setMargins(dp(14), 0, dp(14), 0);
+        ctrl.addView(prevBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
         ctrl.addView(playerPlayBtn, mpMid);
-        ctrl.addView(nextBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        ctrl.addView(nextBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
         col.addView(ctrl);
 
-        // Bottom row: [Vol-] [Heart] [Vol+]
-        LinearLayout bot = new LinearLayout(this);
-        bot.setOrientation(LinearLayout.HORIZONTAL);
-        bot.setGravity(Gravity.CENTER);
-        bot.setPadding(0, dp(10), 0, 0);
+        // Row 5: Yandex track actions [Dislike] [Download/Delete] [Like] — hidden for direct local files!
+        playerActionsRow = new LinearLayout(this);
+        playerActionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        playerActionsRow.setGravity(Gravity.CENTER);
+        playerActionsRow.setPadding(0, dp(7), 0, 0);
+
+        VectorIconBtn dislikeBtn = new VectorIconBtn(this, IconType.DISLIKE, C_CARD, C_MUTED, v -> {
+            Track active = player != null ? player.getCurrentTrack() : null;
+            if (active == null || !Track.SOURCE_YANDEX.equals(active.source) || !auth.isLoggedIn()) return;
+            likedTrackIds.remove(active.id);
+            toast("Дизлайк");
+            if (player != null) player.next();
+            netExec.execute(() -> {
+                try { api.dislikeTrack(active.id); } catch (Throwable t) { DiagLog.e("API", "dislike err", t); }
+            });
+        });
+
+        playerDownloadBtn = new VectorIconBtn(this, IconType.DOWNLOAD, C_CARD, C_ACCENT, v -> onToggleTrackDownload());
+        playerLikeBtn = new VectorIconBtn(this, IconType.HEART_OUTLINE, C_CARD, C_YELLOW, v -> onToggleTrackLike());
+
+        LinearLayout.LayoutParams actMid = new LinearLayout.LayoutParams(dp(34), dp(34));
+        actMid.setMargins(dp(12), 0, dp(12), 0);
+        playerActionsRow.addView(dislikeBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        playerActionsRow.addView(playerDownloadBtn, actMid);
+        playerActionsRow.addView(playerLikeBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        col.addView(playerActionsRow);
+
+        // Row 6: Compact volume pill [ - ]  65%  [ + ]
+        LinearLayout volRow = new LinearLayout(this);
+        volRow.setOrientation(LinearLayout.HORIZONTAL);
+        volRow.setGravity(Gravity.CENTER);
+        volRow.setPadding(0, dp(7), 0, 0);
 
         VectorIconBtn volDown = new VectorIconBtn(this, IconType.MINUS, C_CARD, C_TEXT, v -> stepVolume(-1));
-        VectorIconBtn likeBtn = new VectorIconBtn(this, IconType.HEART, C_CARD, C_YELLOW, v -> {
-            Track active = player != null ? player.getCurrentTrack() : null;
-            if (active != null && Track.SOURCE_YANDEX.equals(active.source) && auth.isLoggedIn()) {
-                netExec.execute(() -> {
-                    try {
-                        api.likeTrack(active.id, true);
-                        ui.post(() -> toast("Добавлено в «Мне нравится»"));
-                    } catch (Throwable t) {
-                        ui.post(() -> toast("Ошибка лайка"));
-                    }
-                });
-            }
-        });
-        VectorIconBtn volUp = new VectorIconBtn(this, IconType.PLUS, C_CARD, C_TEXT, v -> stepVolume(1));
-
-        LinearLayout.LayoutParams midSmall = new LinearLayout.LayoutParams(dp(38), dp(38));
-        midSmall.setMargins(dp(14), 0, dp(14), 0);
-        bot.addView(volDown, new LinearLayout.LayoutParams(dp(38), dp(38)));
-        bot.addView(likeBtn, midSmall);
-        bot.addView(volUp, new LinearLayout.LayoutParams(dp(38), dp(38)));
-        col.addView(bot);
-
         playerVolView = new TextView(this);
         playerVolView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        playerVolView.setTypeface(null, Typeface.BOLD);
         playerVolView.setTextColor(C_MUTED);
         playerVolView.setGravity(Gravity.CENTER);
-        playerVolView.setPadding(0, dp(4), 0, 0);
-        col.addView(playerVolView);
+        LinearLayout.LayoutParams volTxtLp = new LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.WRAP_CONTENT);
+        volTxtLp.setMargins(dp(6), 0, dp(6), 0);
+        VectorIconBtn volUp = new VectorIconBtn(this, IconType.PLUS, C_CARD, C_TEXT, v -> stepVolume(1));
 
-        // Smooth crown volume control with detent accumulator (never tears down view or loses focus!)
+        volRow.addView(volDown, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        volRow.addView(playerVolView, volTxtLp);
+        volRow.addView(volUp, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        col.addView(volRow);
+
+        // Crown volume control (fixed direction: clockwise/up = louder, counter-clockwise/down = quieter)
         col.setFocusable(true);
         col.setFocusableInTouchMode(true);
         col.requestFocus();
         col.setOnGenericMotionListener((v, ev) -> {
             if (ev.getAction() == MotionEvent.ACTION_SCROLL
                     && (ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) || ev.isFromSource(InputDevice.SOURCE_MOUSE))) {
-                float delta = ev.getAxisValue(MotionEvent.AXIS_SCROLL);
+                float delta = -ev.getAxisValue(MotionEvent.AXIS_SCROLL);
                 crownVolAccum += delta;
                 if (crownVolAccum >= 0.8f) {
                     crownVolAccum = 0f;
@@ -660,19 +671,87 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         });
 
         root.addView(col);
+        updatePlayerActionButtons(cur);
         updatePlayerLiveViews();
         ui.post(playerTicker);
+    }
+
+    private void updatePlayerActionButtons(Track cur) {
+        if (playerActionsRow == null) return;
+        // Hide Like / Dislike / Download completely for direct local files (future companion MP3s)
+        boolean isYandex = cur != null && Track.SOURCE_YANDEX.equals(cur.source) && auth.isLoggedIn();
+        playerActionsRow.setVisibility(isYandex ? View.VISIBLE : View.GONE);
+        if (!isYandex) return;
+
+        boolean dl = store.isDownloaded(cur.id);
+        if (playerDownloadBtn != null) {
+            playerDownloadBtn.setIconType(dl ? IconType.TRASH : IconType.DOWNLOAD);
+            playerDownloadBtn.setColors(dl ? C_DANGER : C_CARD, dl ? 0xFFFF7A85 : C_ACCENT);
+        }
+        boolean liked = likedTrackIds.contains(cur.id);
+        if (playerLikeBtn != null) {
+            playerLikeBtn.setIconType(liked ? IconType.HEART : IconType.HEART_OUTLINE);
+            playerLikeBtn.setColors(liked ? 0xFF3A3110 : C_CARD, C_YELLOW);
+        }
+    }
+
+    private void onToggleTrackDownload() {
+        final Track active = player != null ? player.getCurrentTrack() : null;
+        if (active == null || !Track.SOURCE_YANDEX.equals(active.source)) return;
+        if (store.isDownloaded(active.id)) {
+            store.deleteOfflineTrack(active.id);
+            toast("Удалено из памяти");
+            updatePlayerActionButtons(active);
+            return;
+        }
+        // Fast path: if already in stream_cache, promote to offline instantly!
+        if (store.promoteCacheToOffline(active, active.playlistTitle)) {
+            toast("Сохранено в офлайн!");
+            updatePlayerActionButtons(active);
+            return;
+        }
+        toast("Скачивание трека...");
+        netExec.execute(() -> {
+            try {
+                File dest = store.getOfflineFileForId(active.id);
+                api.downloadTrackToFile(active, dest, targetKbps);
+                store.registerDownloaded(active, dest, active.playlistTitle);
+                ui.post(() -> {
+                    toast("Скачано в офлайн!");
+                    updatePlayerActionButtons(player != null ? player.getCurrentTrack() : active);
+                });
+            } catch (Throwable t) {
+                DiagLog.e("DL", "single download err", t);
+                ui.post(() -> toast("Ошибка скачивания"));
+            }
+        });
+    }
+
+    private void onToggleTrackLike() {
+        final Track active = player != null ? player.getCurrentTrack() : null;
+        if (active == null || !Track.SOURCE_YANDEX.equals(active.source) || !auth.isLoggedIn()) return;
+        final boolean nowLiked = !likedTrackIds.contains(active.id);
+        if (nowLiked) likedTrackIds.add(active.id);
+        else likedTrackIds.remove(active.id);
+        updatePlayerActionButtons(active);
+        netExec.execute(() -> {
+            try {
+                api.likeTrack(active.id, nowLiked);
+                ui.post(() -> toast(nowLiked ? "В «Мне нравится»" : "Убрано из «Мне нравится»"));
+            } catch (Throwable t) {
+                ui.post(() -> toast("Ошибка лайка"));
+            }
+        });
     }
 
     private void stepVolume(int dir) {
         if (player == null) return;
         player.adjustVolume(dir);
         if (playerVolView != null) {
-            playerVolView.setText("Громкость: " + player.getVolumePercent() + "%");
-            // Refresh once more after 160ms in case Bluetooth AVRCP updates stream volume asynchronously
+            playerVolView.setText(player.getVolumePercent() + "%");
             ui.postDelayed(() -> {
                 if (currentScreen == Screen.PLAYER && player != null && playerVolView != null) {
-                    playerVolView.setText("Громкость: " + player.getVolumePercent() + "%");
+                    playerVolView.setText(player.getVolumePercent() + "%");
                 }
             }, 160L);
         }
@@ -683,14 +762,12 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         if (playerPlayBtn != null) {
             playerPlayBtn.setIconType(player.isPlaying() ? IconType.PAUSE : IconType.PLAY);
         }
-        if (playerStatusView != null) {
-            playerStatusView.setText(player.isOfflineCurrent() ? "● ОФЛАЙН" : "● " + player.getStatusText().toUpperCase(Locale.ROOT));
-        }
-        if (playerTimeView != null) {
-            playerTimeView.setText(fmtTime(player.getPositionMs()) + " / " + fmtTime(player.getDurationMs()));
+        if (playerStatusTimeView != null) {
+            String src = player.isOfflineCurrent() ? "ОФЛАЙН" : player.getStatusText().toUpperCase(Locale.ROOT);
+            playerStatusTimeView.setText("● " + src + " • " + fmtTime(player.getPositionMs()) + "/" + fmtTime(player.getDurationMs()));
         }
         if (playerVolView != null) {
-            playerVolView.setText("Громкость: " + player.getVolumePercent() + "%");
+            playerVolView.setText(player.getVolumePercent() + "%");
         }
     }
 
@@ -881,23 +958,33 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     }));
                 }));
 
-        col.addView(makePill("🎚 Качество: " + targetKbps + " kbps",
+        final LinearLayout qualPill = (LinearLayout) makePill("🎚 Качество: " + targetKbps + " kbps",
                 "128 (эконом) / 192 / 320 kbps",
-                C_CARD, C_TEXT, v -> {
-                    targetKbps = (targetKbps == 192) ? 320 : (targetKbps == 320 ? 128 : 192);
-                    if (player != null) player.setTargetKbps(targetKbps);
-                    render();
-                }));
+                C_CARD, C_TEXT, null);
+        final TextView qualTitleTv = (TextView) qualPill.getChildAt(0);
+        qualPill.setOnClickListener(v -> {
+            targetKbps = (targetKbps == 192) ? 320 : (targetKbps == 320 ? 128 : 192);
+            if (player != null) player.setTargetKbps(targetKbps);
+            qualTitleTv.setText("🎚 Качество: " + targetKbps + " kbps");
+        });
+        col.addView(qualPill);
 
         boolean hbOn = player != null && player.isDiagHeartbeatEnabled();
-        col.addView(makePill("🩺 Heartbeat-логи: " + (hbOn ? "ВКЛ" : "ВЫКЛ"),
+        final LinearLayout hbPill = (LinearLayout) makePill("🩺 Heartbeat-логи: " + (hbOn ? "ВКЛ" : "ВЫКЛ"),
                 hbOn ? "Пишет лог каждые 2 мин" : "Отключено ради батареи",
-                C_CARD, hbOn ? C_YELLOW : C_MUTED, v -> {
-                    if (player != null) {
-                        player.setDiagHeartbeatEnabled(!player.isDiagHeartbeatEnabled());
-                        render();
-                    }
-                }));
+                C_CARD, hbOn ? C_YELLOW : C_MUTED, null);
+        final TextView hbTitleTv = (TextView) hbPill.getChildAt(0);
+        final TextView hbSubTv = (TextView) hbPill.getChildAt(1);
+        hbPill.setOnClickListener(v -> {
+            if (player != null) {
+                boolean next = !player.isDiagHeartbeatEnabled();
+                player.setDiagHeartbeatEnabled(next);
+                hbTitleTv.setText("🩺 Heartbeat-логи: " + (next ? "ВКЛ" : "ВЫКЛ"));
+                hbTitleTv.setTextColor(next ? C_YELLOW : C_MUTED);
+                hbSubTv.setText(next ? "Пишет лог каждые 2 мин" : "Отключено ради батареи");
+            }
+        });
+        col.addView(hbPill);
 
         col.addView(makeSmallBtn("🧹 Очистить кэш", C_CARD, v -> {
             long freed = store.clearCache();
@@ -1047,7 +1134,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         return tv;
     }
 
-    private enum IconType { PLAY, PAUSE, PREV, NEXT, MINUS, PLUS, HEART }
+    private enum IconType { PLAY, PAUSE, PREV, NEXT, MINUS, PLUS, HEART, HEART_OUTLINE, DISLIKE, DOWNLOAD, TRASH }
 
     /**
      * Crisp anti-aliased circular vector icon button (no inconsistent Android color emoji).
@@ -1079,6 +1166,12 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }
         }
 
+        void setColors(int bgColor, int fgColor) {
+            bgPaint.setColor(bgColor);
+            fgPaint.setColor(fgColor);
+            invalidate();
+        }
+
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth();
@@ -1094,7 +1187,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
             switch (type) {
                 case PLAY: {
-                    float ox = s * 0.14f; // optical centering inside circle
+                    float ox = s * 0.14f;
                     path.moveTo(cx - s * 0.65f + ox, cy - s * 0.92f);
                     path.lineTo(cx + s * 0.92f + ox, cy);
                     path.lineTo(cx - s * 0.65f + ox, cy + s * 0.92f);
@@ -1147,13 +1240,59 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     c.drawLine(cx, cy - s * 0.72f, cx, cy + s * 0.72f, fgPaint);
                     break;
                 }
-                case HEART: {
+                case HEART:
+                case HEART_OUTLINE: {
                     float hs = s * 0.92f;
                     path.moveTo(cx, cy + hs * 0.78f);
                     path.cubicTo(cx - hs * 1.15f, cy + hs * 0.05f, cx - hs * 1.05f, cy - hs * 0.92f, cx, cy - hs * 0.30f);
                     path.cubicTo(cx + hs * 1.05f, cy - hs * 0.92f, cx + hs * 1.15f, cy + hs * 0.05f, cx, cy + hs * 0.78f);
                     path.close();
+                    if (type == IconType.HEART_OUTLINE) {
+                        fgPaint.setStyle(Paint.Style.STROKE);
+                        fgPaint.setStrokeWidth(s * 0.24f);
+                    }
                     c.drawPath(path, fgPaint);
+                    break;
+                }
+                case DISLIKE: {
+                    // Clean geometric thumbs-down silhouette
+                    float sw = s * 0.22f;
+                    fgPaint.setStyle(Paint.Style.STROKE);
+                    fgPaint.setStrokeWidth(sw);
+                    // Cuff on right
+                    rect.set(cx + s * 0.42f, cy - s * 0.62f, cx + s * 0.85f, cy + s * 0.14f);
+                    c.drawRoundRect(rect, s * 0.10f, s * 0.10f, fgPaint);
+                    // Hand + thumb pointing down
+                    path.moveTo(cx + s * 0.40f, cy - s * 0.56f);
+                    path.lineTo(cx - s * 0.38f, cy - s * 0.56f);
+                    path.lineTo(cx - s * 0.78f, cy + s * 0.10f);
+                    path.lineTo(cx - s * 0.15f, cy + s * 0.14f);
+                    path.lineTo(cx - s * 0.22f, cy + s * 0.78f);
+                    path.lineTo(cx + s * 0.10f, cy + s * 0.74f);
+                    path.lineTo(cx + s * 0.40f, cy + s * 0.14f);
+                    c.drawPath(path, fgPaint);
+                    break;
+                }
+                case DOWNLOAD: {
+                    fgPaint.setStyle(Paint.Style.STROKE);
+                    fgPaint.setStrokeWidth(s * 0.26f);
+                    c.drawLine(cx, cy - s * 0.78f, cx, cy + s * 0.36f, fgPaint);
+                    path.moveTo(cx - s * 0.52f, cy - s * 0.08f);
+                    path.lineTo(cx, cy + s * 0.44f);
+                    path.lineTo(cx + s * 0.52f, cy - s * 0.08f);
+                    c.drawPath(path, fgPaint);
+                    c.drawLine(cx - s * 0.68f, cy + s * 0.76f, cx + s * 0.68f, cy + s * 0.76f, fgPaint);
+                    break;
+                }
+                case TRASH: {
+                    fgPaint.setStyle(Paint.Style.STROKE);
+                    fgPaint.setStrokeWidth(s * 0.22f);
+                    c.drawLine(cx - s * 0.72f, cy - s * 0.52f, cx + s * 0.72f, cy - s * 0.52f, fgPaint);
+                    c.drawLine(cx - s * 0.26f, cy - s * 0.78f, cx + s * 0.26f, cy - s * 0.78f, fgPaint);
+                    rect.set(cx - s * 0.50f, cy - s * 0.48f, cx + s * 0.50f, cy + s * 0.78f);
+                    c.drawRoundRect(rect, s * 0.16f, s * 0.16f, fgPaint);
+                    c.drawLine(cx - s * 0.16f, cy - s * 0.16f, cx - s * 0.16f, cy + s * 0.46f, fgPaint);
+                    c.drawLine(cx + s * 0.16f, cy - s * 0.16f, cx + s * 0.16f, cy + s * 0.46f, fgPaint);
                     break;
                 }
             }

@@ -117,6 +117,63 @@ public final class TrackStore {
         saveIndex();
     }
 
+    public synchronized boolean deleteOfflineTrack(String trackId) {
+        Track t = index.remove(trackId);
+        boolean deleted = false;
+        if (t != null && t.localPath != null) {
+            File f = new File(t.localPath);
+            if (f.exists()) deleted = f.delete();
+        }
+        File def = getOfflineFileForId(trackId);
+        if (def.exists()) deleted = def.delete() || deleted;
+        saveIndex();
+        DiagLog.i("STORE", "deleteOfflineTrack id=" + trackId + " deleted=" + deleted);
+        return deleted;
+    }
+
+    // ---- Stream LRU cache (speeds up online track switching & prevents 2.4GHz Wi-Fi/BT drops) ----
+
+    public File getCacheFileForId(String trackId) {
+        String safe = trackId.replaceAll("[^A-Za-z0-9_.-]", "_");
+        return new File(cacheDir, safe + ".mp3");
+    }
+
+    public synchronized String getCachedPath(String trackId) {
+        File f = getCacheFileForId(trackId);
+        if (f.exists() && f.length() > 16_384) {
+            f.setLastModified(System.currentTimeMillis());
+            return f.getAbsolutePath();
+        }
+        return null;
+    }
+
+    public synchronized boolean promoteCacheToOffline(Track track, String playlistTitle) {
+        File cached = getCacheFileForId(track.id);
+        if (!cached.exists() || cached.length() <= 16_384) return false;
+        File dest = getOfflineFileForId(track.id);
+        if (dest.exists()) dest.delete();
+        if (cached.renameTo(dest)) {
+            registerDownloaded(track, dest, playlistTitle);
+            DiagLog.i("STORE", "promoteCacheToOffline instant track=" + track.id);
+            return true;
+        }
+        return false;
+    }
+
+    public synchronized void trimStreamCache(long maxBytes) {
+        File[] files = cacheDir.listFiles();
+        if (files == null || files.length == 0) return;
+        long total = 0L;
+        for (File f : files) total += f.length();
+        if (total <= maxBytes) return;
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        for (File f : files) {
+            if (total <= maxBytes) break;
+            long len = f.length();
+            if (f.delete()) total -= len;
+        }
+    }
+
     public synchronized List<Track> getAllOfflineTracks() {
         List<Track> list = new ArrayList<>();
         for (Track t : index.values()) {
