@@ -115,6 +115,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private final Set<String> likedTrackIds = Collections.synchronizedSet(new HashSet<>());
     private boolean likesSynced = false;
     private UpdateManager.CheckResult cachedUpdate = null;
+    private int pendingStorageScrollY = -1;
 
     private ArcProgressView playerArcView;
     private TextView playerTitleView;
@@ -1417,7 +1418,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     // ==================== 8. STORAGE & SETTINGS (IN-PLACE TOGGLES) ====================
 
     private void renderStorage() {
-        ScrollView sv = makeRoundScroll();
+        final ScrollView sv = makeRoundScroll();
         LinearLayout col = makeCol();
         sv.addView(col);
 
@@ -1437,7 +1438,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         final boolean hasNew = cachedUpdate != null && cachedUpdate.updateAvailable;
         final LinearLayout updPill = (LinearLayout) makePill(
                 hasNew ? L10n.tf("upd_avail", cachedUpdate.latestTag) : L10n.t("upd_check"),
-                "W-music v1.2.4 • GitHub Releases",
+                "W-music v1.2.5 • GitHub Releases",
                 hasNew ? C_ACCENT_DARK : C_CARD, hasNew ? C_ACCENT : C_TEXT, null);
         final TextView updTitleTv = (TextView) updPill.getChildAt(0);
         final TextView updSubTv = (TextView) updPill.getChildAt(1);
@@ -1481,9 +1482,10 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         });
         col.addView(updPill);
 
-        // Instant in-app Language Switcher (Auto / RU / EN / ZH / ES / DE)
+        // Instant in-app Language Switcher (Auto / RU / EN / ZH / ES / DE) — keeps scroll position!
         col.addView(makePill(L10n.tf("language", L10n.getCurrentLabel()),
                 "Auto / Русский / English / 中文 / Español / Deutsch", C_ACCENT_DARK, C_ACCENT, v -> {
+                    pendingStorageScrollY = sv.getScrollY();
                     L10n.cycleLanguage();
                     render();
                 }));
@@ -1561,10 +1563,15 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.2.4"));
+        col.addView(makeMutedNote("W-music v1.2.5"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
+        if (pendingStorageScrollY >= 0) {
+            final int restoreY = pendingStorageScrollY;
+            pendingStorageScrollY = -1;
+            sv.post(() -> sv.scrollTo(0, restoreY));
+        }
     }
 
     // ==================== UI BUILDERS & VECTOR VIEWS ====================
