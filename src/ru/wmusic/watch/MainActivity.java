@@ -1121,19 +1121,23 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void updatePlayerActionButtons(Track cur) {
         if (playerActionsRow == null) return;
-        // Completely hide action row for direct local files (future/Wi-Fi uploaded MP3s)
-        boolean isRemote = cur != null && !Track.SOURCE_LOCAL.equals(cur.source);
-        playerActionsRow.setVisibility(isRemote ? View.VISIBLE : View.GONE);
-        if (!isRemote) return;
+        if (cur == null) {
+            playerActionsRow.setVisibility(View.GONE);
+            return;
+        }
+        playerActionsRow.setVisibility(View.VISIBLE);
 
+        boolean isLocal = Track.SOURCE_LOCAL.equals(cur.source);
         boolean isYandex = Track.SOURCE_YANDEX.equals(cur.source) && auth.isLoggedIn();
         boolean isSubsonic = Track.SOURCE_SUBSONIC.equals(cur.source) && subsonic.isConfigured();
 
+        // Local tracks: hide Like & Dislike, keep ONLY Delete (trash) button!
         if (playerDislikeBtn != null) {
             playerDislikeBtn.setVisibility(isYandex ? View.VISIBLE : View.GONE);
         }
-        boolean dl = store.isDownloaded(cur.id);
+        boolean dl = isLocal || store.isDownloaded(cur.id);
         if (playerDownloadBtn != null) {
+            playerDownloadBtn.setVisibility(View.VISIBLE);
             playerDownloadBtn.setIconType(dl ? IconType.TRASH : IconType.DOWNLOAD);
             playerDownloadBtn.setColors(dl ? C_DANGER : C_CARD, dl ? 0xFFFF7A85 : C_ACCENT);
         }
@@ -1147,7 +1151,22 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void onToggleTrackDownload() {
         final Track active = player != null ? player.getCurrentTrack() : null;
-        if (active == null || Track.SOURCE_LOCAL.equals(active.source)) return;
+        if (active == null) return;
+        if (Track.SOURCE_LOCAL.equals(active.source)) {
+            boolean deleted = false;
+            if (active.localPath != null) {
+                File f = new File(active.localPath);
+                if (f.exists()) deleted = f.delete();
+            }
+            if (!deleted && active.id != null && active.id.startsWith("local:")) {
+                deleted = store.deleteLocalFileByName(active.id.substring(6));
+            }
+            toast(deleted ? "Файл удалён" : "Не удалось удалить");
+            if (deleted && player != null) {
+                player.next();
+            }
+            return;
+        }
         if (store.isDownloaded(active.id)) {
             store.deleteOfflineTrack(active.id);
             toast("Deleted");
@@ -1418,7 +1437,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         final boolean hasNew = cachedUpdate != null && cachedUpdate.updateAvailable;
         final LinearLayout updPill = (LinearLayout) makePill(
                 hasNew ? L10n.tf("upd_avail", cachedUpdate.latestTag) : L10n.t("upd_check"),
-                "W-music v1.2.1 • GitHub Releases",
+                "W-music v1.2.2 • GitHub Releases",
                 hasNew ? C_ACCENT_DARK : C_CARD, hasNew ? C_ACCENT : C_TEXT, null);
         final TextView updTitleTv = (TextView) updPill.getChildAt(0);
         final TextView updSubTv = (TextView) updPill.getChildAt(1);
@@ -1542,7 +1561,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.2.1"));
+        col.addView(makeMutedNote("W-music v1.2.2"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
