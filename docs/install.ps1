@@ -36,7 +36,7 @@ function Find-WatchAdb {
             $t = $tcp.ConnectAsync($ip, 5555)
             $tasks += [PSCustomObject]@{ Ip = $ip; Tcp = $tcp; Task = $t }
         }
-        $deadline = [DateTime]::UtcNow.AddMilliseconds(900)
+        $deadline = [DateTime]::UtcNow.AddMilliseconds(1600)
         while ([DateTime]::UtcNow -lt $deadline) {
             Start-Sleep -Milliseconds 60
         }
@@ -56,22 +56,26 @@ function Find-WatchAdb {
 try {
     New-Item -ItemType Directory -Path $TmpDir -Force | Out-Null
 
-    $found = Find-WatchAdb
     $target = ""
-    if ($found.Count -eq 1) {
-        $target = $found[0]
-        Write-Host "✓ Найдены часы: $target" -ForegroundColor Green
-    } elseif ($found.Count -gt 1) {
-        Write-Host "Найдено несколько устройств:"
-        for ($i = 0; $i -lt $found.Count; $i++) { Write-Host "  $($i+1)) $($found[$i])" }
-        $pick = Read-Host "Выберите номер [1]"
-        if (-not $pick) { $pick = "1" }
-        $target = $found[[int]$pick - 1]
-    } else {
-        Write-Host "Часы не найдены автоматически. Проверьте, что экран часов включён и VPN выключен." -ForegroundColor Yellow
-        $target = Read-Host "Введите IP часов вручную (например 192.168.1.121)"
-        if (-not $target) { return }
-        if ($target -notmatch ':') { $target = "${target}:5555" }
+    while (-not $target) {
+        $found = Find-WatchAdb
+        if ($found.Count -eq 1) {
+            $target = $found[0]
+            Write-Host "✓ Найдены часы: $target" -ForegroundColor Green
+        } elseif ($found.Count -gt 1) {
+            Write-Host "Найдено несколько устройств:"
+            for ($i = 0; $i -lt $found.Count; $i++) { Write-Host "  $($i+1)) $($found[$i])" }
+            $pick = Read-Host "Выберите номер [1]"
+            if (-not $pick) { $pick = "1" }
+            $target = $found[[int]$pick - 1]
+        } else {
+            Write-Host "Часы не найдены. Проверьте, что экран часов включён и VPN выключен." -ForegroundColor Yellow
+            $raw = Read-Host "Нажмите Enter чтобы искать снова, введите IP часов вручную, или 'q' для выхода"
+            if ($raw -eq "q" -or $raw -eq "Q") { return }
+            if ($raw) {
+                $target = if ($raw -match ':') { $raw } else { "${raw}:5555" }
+            }
+        }
     }
 
     # Use local adb if already installed, else download official Google platform-tools into TEMP

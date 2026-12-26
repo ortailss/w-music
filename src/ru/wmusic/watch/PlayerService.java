@@ -104,6 +104,8 @@ public final class PlayerService extends Service {
 
     private YandexAuth auth;
     private YandexMusicApi api;
+    private SubsonicApi subsonic;
+    private SoundCloudApi soundCloud;
     private TrackStore store;
 
     private final List<Track> queue = new ArrayList<>();
@@ -187,6 +189,8 @@ public final class PlayerService extends Service {
         DiagLog.i("SVC", "PlayerService onCreate");
         auth = new YandexAuth(this);
         api = new YandexMusicApi(auth);
+        subsonic = new SubsonicApi(this);
+        soundCloud = new SoundCloudApi(this);
         store = TrackStore.getInstance(this);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
 
@@ -347,6 +351,17 @@ public final class PlayerService extends Service {
         notifyUi();
     }
 
+    public boolean downloadAnyTrackToFile(Track track, File destFile, int kbps,
+                                          YandexMusicApi.DownloadControl ctrl) throws Exception {
+        if (Track.SOURCE_SUBSONIC.equals(track.source)) {
+            return subsonic.downloadTrackToFile(track, destFile, kbps, ctrl);
+        }
+        if (Track.SOURCE_SOUNDCLOUD.equals(track.source)) {
+            return soundCloud.downloadTrackToFile(track, destFile, ctrl);
+        }
+        return api.downloadTrackToFile(track, destFile, kbps, ctrl);
+    }
+
     public void startBatchDownload(final List<Track> tracks, final String playlistTitle) {
         if (tracks == null || tracks.isEmpty() || batchDownloading) return;
         final List<Track> list = new ArrayList<>(tracks);
@@ -385,7 +400,7 @@ public final class PlayerService extends Service {
                         continue;
                     }
                     File dest = store.getOfflineFileForId(t.id);
-                    boolean saved = api.downloadTrackToFile(t, dest, targetKbps,
+                    boolean saved = downloadAnyTrackToFile(t, dest, targetKbps,
                             new YandexMusicApi.DownloadControl() {
                                 @Override public boolean isAborted() { return batchCancelRequested; }
                                 @Override public void onProgress(int percent) {}
@@ -486,7 +501,7 @@ public final class PlayerService extends Service {
                         continue;
                     }
                     File dest = store.getOfflineFileForId(t.id);
-                    boolean saved = api.downloadTrackToFile(t, dest, targetKbps,
+                    boolean saved = downloadAnyTrackToFile(t, dest, targetKbps,
                             new YandexMusicApi.DownloadControl() {
                                 @Override public boolean isAborted() { return batchCancelRequested; }
                                 @Override public void onProgress(int percent) {}
@@ -576,20 +591,19 @@ public final class PlayerService extends Service {
             return;
         }
 
-        // 3) Online track: abortable burst-download to stream_cache with live % progress
-        //    (rapid Next taps abort stale downloads in ~50ms instead of queueing them!)
+        // 3) Online track (Yandex / Subsonic / SoundCloud): abortable burst-download to stream_cache
         ioExec.execute(() -> {
             try {
                 if (gen != playGeneration) return;
                 File cacheFile = store.getCacheFileForId(target.id);
-                boolean completed = api.downloadTrackToFile(target, cacheFile, targetKbps,
+                boolean completed = downloadAnyTrackToFile(target, cacheFile, targetKbps,
                         new YandexMusicApi.DownloadControl() {
                             @Override public boolean isAborted() {
                                 return gen != playGeneration;
                             }
                             @Override public void onProgress(int percent) {
                                 if (gen == playGeneration) {
-                                    statusText = "Загрузка " + percent + "%";
+                                    statusText = percent + "%";
                                     notifyUi();
                                 }
                             }
@@ -618,7 +632,7 @@ public final class PlayerService extends Service {
         int maxLookahead = Math.min(2, queue.size() - 1);
         for (int step = 1; step <= maxLookahead; step++) {
             Track nt = queue.get((currentIndex + step) % queue.size());
-            if (nt != null && Track.SOURCE_YANDEX.equals(nt.source)
+            if (nt != null && !Track.SOURCE_LOCAL.equals(nt.source)
                     && store.getLocalPath(nt.id) == null
                     && store.getCachedPath(nt.id) == null) {
                 upcoming.add(nt);
@@ -635,7 +649,7 @@ public final class PlayerService extends Service {
                     if (store.getLocalPath(nextTrack.id) != null || store.getCachedPath(nextTrack.id) != null) continue;
                     try {
                         File dest = store.getCacheFileForId(nextTrack.id);
-                        boolean ok = api.downloadTrackToFile(nextTrack, dest, targetKbps,
+                        boolean ok = downloadAnyTrackToFile(nextTrack, dest, targetKbps,
                                 new YandexMusicApi.DownloadControl() {
                                     @Override public boolean isAborted() { return gen != playGeneration; }
                                     @Override public void onProgress(int percent) {}

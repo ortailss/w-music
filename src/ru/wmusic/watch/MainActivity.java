@@ -52,7 +52,10 @@ import java.util.concurrent.Executors;
  */
 public final class MainActivity extends Activity implements PlayerService.StateListener {
 
-    private enum Screen { HOME, OFFLINE, OFFLINE_GROUP, PLAYLISTS, TRACKS, WAVE, WIFI_UPLOAD, PLAYER, QR_AUTH, STORAGE }
+    private enum Screen { HOME, SERVICES, OFFLINE, OFFLINE_GROUP, PLAYLISTS, TRACKS, WAVE, WIFI_UPLOAD, PLAYER, QR_AUTH, STORAGE }
+
+    private static final String PREF_PROVIDER = "wmusic_provider";
+    private static final String KEY_ACTIVE_SVC = "active_service"; // yandex / subsonic / soundcloud / offline
 
     private static final int C_BG = 0xFF000000;
     private static final int C_CARD = 0xFF1A1D24;
@@ -68,9 +71,12 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private YandexAuth auth;
     private YandexMusicApi api;
+    private SubsonicApi subsonic;
+    private SoundCloudApi soundCloud;
     private TrackStore store;
     private PlayerService player;
     private boolean bound = false;
+    private String activeService = Track.SOURCE_YANDEX;
 
     private FrameLayout root;
     private Screen currentScreen = Screen.HOME;
@@ -114,6 +120,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private TextView playerStatusTimeView;
     private VectorIconBtn playerPlayBtn;
     private LinearLayout playerActionsRow;
+    private VectorIconBtn playerDislikeBtn;
     private VectorIconBtn playerDownloadBtn;
     private VectorIconBtn playerLikeBtn;
     private TextView playerVolView;
@@ -154,12 +161,17 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        L10n.init(this);
         DiagLog.init(this);
-        DiagLog.i("UI", "MainActivity onCreate v1.0.0");
+        DiagLog.i("UI", "MainActivity onCreate v1.1.0");
 
         auth = new YandexAuth(this);
         api = new YandexMusicApi(auth);
+        subsonic = new SubsonicApi(this);
+        soundCloud = new SoundCloudApi(this);
         store = TrackStore.getInstance(this);
+        activeService = getSharedPreferences(PREF_PROVIDER, MODE_PRIVATE)
+                .getString(KEY_ACTIVE_SVC, Track.SOURCE_YANDEX);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(C_BG);
@@ -294,6 +306,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         root.removeAllViews();
         switch (currentScreen) {
             case HOME: renderHome(); break;
+            case SERVICES: renderServices(); break;
             case OFFLINE: renderOffline(); break;
             case OFFLINE_GROUP: renderOfflineGroup(); break;
             case PLAYLISTS: renderPlaylists(); break;
@@ -343,7 +356,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         }
 
         if (player != null && player.isBatchDownloading()) {
-            LinearLayout dlBanner = (LinearLayout) makePill("⬇ Скачивание (нажмите для отмены)",
+            LinearLayout dlBanner = (LinearLayout) makePill(L10n.t("downloading_tap"),
                     player.getBatchStatusText(), 0xFF1F2A38, C_YELLOW, v -> {
                         if (player != null) player.cancelBatchDownload();
                     });
@@ -356,34 +369,110 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         int totalOff = 0;
         for (TrackStore.OfflineGroup g : groups) totalOff += g.tracks.size();
         long offMb = store.getOfflineBytes() / (1024 * 1024);
-        col.addView(makePill("📥 Скачанное",
-                totalOff + " треков • " + offMb + " МБ (без сети)",
+        col.addView(makePill("📥 " + L10n.t("downloaded"),
+                L10n.tf("tracks_mb_offline", totalOff, offMb),
                 C_ACCENT_DARK, C_TEXT, v -> navigateTo(Screen.OFFLINE)));
 
-        // 2) Playlists & My Wave
-        if (auth.isLoggedIn()) {
-            String sub = auth.getLogin().isEmpty() ? "Плейлисты и Любимое" : auth.getLogin();
-            col.addView(makePill("🎵 Плейлисты", sub, C_CARD, C_TEXT, v -> openPlaylists()));
-            col.addView(makePill("🌊 Моя волна", "Настроения + в дорогу", C_CARD, C_YELLOW, v -> navigateTo(Screen.WAVE)));
-        } else {
-            col.addView(makePill("🔐 Войти по QR", "Яндекс Go / Музыка (1 тап)", 0xFF2B240D, C_YELLOW, v -> {
-                qrDeviceMode = false;
-                navigateTo(Screen.QR_AUTH);
-            }));
+        // 2) Active streaming service controls
+        if (Track.SOURCE_YANDEX.equals(activeService)) {
+            if (auth.isLoggedIn()) {
+                String sub = auth.getLogin().isEmpty() ? L10n.t("likes_and_pls") : auth.getLogin();
+                col.addView(makePill("🎵 " + L10n.t("playlists"), sub, C_CARD, C_TEXT, v -> openPlaylists()));
+                col.addView(makePill("🌊 " + L10n.t("my_wave"), L10n.t("wave_sub"), C_CARD, C_YELLOW, v -> navigateTo(Screen.WAVE)));
+            } else {
+                col.addView(makePill("🔐 " + L10n.t("login_qr"), L10n.t("login_yandex_sub"), 0xFF2B240D, C_YELLOW, v -> {
+                    qrDeviceMode = false;
+                    navigateTo(Screen.QR_AUTH);
+                }));
+            }
+        } else if (Track.SOURCE_SUBSONIC.equals(activeService)) {
+            if (subsonic.isConfigured()) {
+                col.addView(makePill("🎵 " + L10n.t("playlists"), subsonic.getUsername() + " • Navidrome", C_CARD, C_TEXT, v -> openPlaylists()));
+                col.addView(makePill(L10n.t("random_mix"), "Subsonic / Navidrome", C_CARD, C_YELLOW, v -> launchSubsonicRandom()));
+            } else {
+                col.addView(makePill("🌐 Navidrome / Subsonic", L10n.t("connect_via_qr"), 0xFF2B240D, C_YELLOW, v -> navigateTo(Screen.WIFI_UPLOAD)));
+            }
+        } else if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) {
+            if (soundCloud.isConfigured()) {
+                col.addView(makePill("☁ " + L10n.t("playlists"), soundCloud.getUsername() + " • SoundCloud", C_CARD, C_TEXT, v -> openPlaylists()));
+            } else {
+                col.addView(makePill("☁ SoundCloud", L10n.t("connect_via_qr"), 0xFF2B240D, C_YELLOW, v -> navigateTo(Screen.WIFI_UPLOAD)));
+            }
         }
 
-        // 3) Upload own MP3 from iPhone / Android / PC
-        col.addView(makePill("📲 Закинуть свои MP3", "С iPhone, Android или ПК по Wi-Fi",
+        // 3) Upload own MP3 / Wi-Fi Companion
+        col.addView(makePill("📲 " + L10n.t("upload_mp3"), L10n.t("upload_mp3_sub"),
                 C_CARD, C_TEXT, v -> navigateTo(Screen.WIFI_UPLOAD)));
 
-        // 4) Memory & Settings
+        // 4) Switch music service
+        col.addView(makePill("⇄ " + L10n.t("services"), activeServiceLabel(),
+                C_CARD, C_TEXT, v -> navigateTo(Screen.SERVICES)));
+
+        // 5) Memory, language & settings
         long freeMb = store.getFreeSpaceBytes() / (1024 * 1024);
-        col.addView(makePill("⚙ Память и настройки",
-                "Свободно " + freeMb + " МБ",
+        col.addView(makePill("⚙ " + L10n.t("settings"),
+                L10n.tf("free_mb", freeMb) + " • " + L10n.getCurrentLabel(),
                 C_CARD, C_MUTED, v -> navigateTo(Screen.STORAGE)));
 
         root.addView(sv);
         enableCrownScroll(sv);
+    }
+
+    private String activeServiceLabel() {
+        if (Track.SOURCE_SUBSONIC.equals(activeService)) return L10n.t("svc_subsonic");
+        if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) return L10n.t("svc_soundcloud");
+        if (Track.SOURCE_LOCAL.equals(activeService)) return L10n.t("svc_offline");
+        return L10n.t("svc_yandex");
+    }
+
+    private void setActiveService(String svc) {
+        activeService = svc;
+        cachedPlaylists = new ArrayList<>();
+        getSharedPreferences(PREF_PROVIDER, MODE_PRIVATE).edit().putString(KEY_ACTIVE_SVC, svc).apply();
+    }
+
+    private void renderServices() {
+        ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        sv.addView(col);
+
+        col.addView(makeHeader(L10n.t("svc_choose")));
+        String[][] svcs = {
+                {Track.SOURCE_YANDEX, "🎵 " + L10n.t("svc_yandex"), auth.isLoggedIn() ? ("✓ " + auth.getLogin()) : L10n.t("login_qr")},
+                {Track.SOURCE_SUBSONIC, "🌐 " + L10n.t("svc_subsonic"), subsonic.isConfigured() ? ("✓ " + subsonic.getUsername()) : L10n.t("connect_via_qr")},
+                {Track.SOURCE_SOUNDCLOUD, "☁ " + L10n.t("svc_soundcloud"), soundCloud.isConfigured() ? ("✓ " + soundCloud.getUsername()) : L10n.t("connect_via_qr")},
+                {Track.SOURCE_LOCAL, "📁 " + L10n.t("svc_offline"), L10n.t("upload_mp3_sub")}
+        };
+        for (final String[] s : svcs) {
+            boolean cur = s[0].equals(activeService);
+            col.addView(makePill(s[1], s[2], cur ? C_ACCENT_DARK : C_CARD, cur ? C_ACCENT : C_TEXT, v -> {
+                setActiveService(s[0]);
+                toast(s[1]);
+                onBackPressed();
+            }));
+        }
+        col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
+        root.addView(sv);
+        enableCrownScroll(sv);
+    }
+
+    private void launchSubsonicRandom() {
+        toast("Navidrome Mix...");
+        netExec.execute(() -> {
+            try {
+                List<Track> tracks = subsonic.fetchRandomSongs(30);
+                if (tracks.isEmpty()) throw new Exception("No songs returned");
+                ui.post(() -> {
+                    if (player != null) {
+                        player.playQueue(tracks, 0, false);
+                        navigateTo(Screen.PLAYER);
+                    }
+                });
+            } catch (Throwable t) {
+                DiagLog.e("SUBSONIC", "random mix failed", t);
+                ui.post(() -> toast("Error: " + t.getMessage()));
+            }
+        });
     }
 
     // ==================== 2. OFFLINE (GROUPED BY PLAYLIST) ====================
@@ -509,12 +598,18 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private void reloadPlaylists() {
         netExec.execute(() -> {
             try {
-                if (auth.getUid().isEmpty()) api.fetchAccountStatus();
-                cachedPlaylists = api.fetchPlaylists();
+                if (Track.SOURCE_SUBSONIC.equals(activeService)) {
+                    cachedPlaylists = subsonic.fetchPlaylists();
+                } else if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) {
+                    cachedPlaylists = soundCloud.fetchPlaylists();
+                } else {
+                    if (auth.getUid().isEmpty()) api.fetchAccountStatus();
+                    cachedPlaylists = api.fetchPlaylists();
+                }
                 ui.post(() -> { if (currentScreen == Screen.PLAYLISTS) render(); });
             } catch (Throwable t) {
                 DiagLog.e("UI", "reloadPlaylists failed", t);
-                ui.post(() -> toast("Ошибка: " + t.getMessage()));
+                ui.post(() -> toast("Error: " + t.getMessage()));
             }
         });
     }
@@ -550,14 +645,21 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         navigateTo(Screen.TRACKS);
         netExec.execute(() -> {
             try {
-                List<Track> list = p.isLikes
-                        ? api.fetchLikesTracks(500)
-                        : api.fetchPlaylistTracks(p.kind, p.title, 500);
+                List<Track> list;
+                if (Track.SOURCE_SUBSONIC.equals(activeService)) {
+                    list = subsonic.fetchPlaylistTracks(p.kind, p.title);
+                } else if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) {
+                    list = soundCloud.fetchPlaylistTracks(p.kind, p.title);
+                } else {
+                    list = p.isLikes
+                            ? api.fetchLikesTracks(500)
+                            : api.fetchPlaylistTracks(p.kind, p.title, 500);
+                }
                 currentTrackList = list;
                 ui.post(() -> { if (currentScreen == Screen.TRACKS) render(); });
             } catch (Throwable t) {
                 DiagLog.e("UI", "openPlaylistTracks failed", t);
-                ui.post(() -> toast("Ошибка: " + t.getMessage()));
+                ui.post(() -> toast("Error: " + t.getMessage()));
             }
         });
     }
@@ -809,7 +911,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
         netExec.execute(() -> {
             try {
-                LocalUploadServer srv = new LocalUploadServer(store, lastAction -> ui.post(() -> {
+                LocalUploadServer srv = new LocalUploadServer(store, subsonic, soundCloud, lastAction -> ui.post(() -> {
                     if (uploadStatusView != null) uploadStatusView.setText(lastAction);
                     toast(lastAction);
                 }));
@@ -917,11 +1019,11 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerActionsRow.setGravity(Gravity.CENTER);
         playerActionsRow.setPadding(0, dp(6), 0, 0);
 
-        VectorIconBtn dislikeBtn = new VectorIconBtn(this, IconType.DISLIKE, C_CARD, C_MUTED, v -> {
+        playerDislikeBtn = new VectorIconBtn(this, IconType.DISLIKE, C_CARD, C_MUTED, v -> {
             Track active = player != null ? player.getCurrentTrack() : null;
             if (active == null || !Track.SOURCE_YANDEX.equals(active.source) || !auth.isLoggedIn()) return;
             likedTrackIds.remove(active.id);
-            toast("Дизлайк");
+            toast("Dislike");
             if (player != null) player.next();
             netExec.execute(() -> {
                 try { api.dislikeTrack(active.id); } catch (Throwable t) { DiagLog.e("API", "dislike err", t); }
@@ -933,7 +1035,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
         LinearLayout.LayoutParams actMid = new LinearLayout.LayoutParams(dp(34), dp(34));
         actMid.setMargins(dp(12), 0, dp(12), 0);
-        playerActionsRow.addView(dislikeBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        playerActionsRow.addView(playerDislikeBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
         playerActionsRow.addView(playerDownloadBtn, actMid);
         playerActionsRow.addView(playerLikeBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
         col.addView(playerActionsRow);
@@ -1005,17 +1107,25 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void updatePlayerActionButtons(Track cur) {
         if (playerActionsRow == null) return;
-        boolean isYandex = cur != null && Track.SOURCE_YANDEX.equals(cur.source) && auth.isLoggedIn();
-        playerActionsRow.setVisibility(isYandex ? View.VISIBLE : View.GONE);
-        if (!isYandex) return;
+        // Completely hide action row for direct local files (future/Wi-Fi uploaded MP3s)
+        boolean isRemote = cur != null && !Track.SOURCE_LOCAL.equals(cur.source);
+        playerActionsRow.setVisibility(isRemote ? View.VISIBLE : View.GONE);
+        if (!isRemote) return;
 
+        boolean isYandex = Track.SOURCE_YANDEX.equals(cur.source) && auth.isLoggedIn();
+        boolean isSubsonic = Track.SOURCE_SUBSONIC.equals(cur.source) && subsonic.isConfigured();
+
+        if (playerDislikeBtn != null) {
+            playerDislikeBtn.setVisibility(isYandex ? View.VISIBLE : View.GONE);
+        }
         boolean dl = store.isDownloaded(cur.id);
         if (playerDownloadBtn != null) {
             playerDownloadBtn.setIconType(dl ? IconType.TRASH : IconType.DOWNLOAD);
             playerDownloadBtn.setColors(dl ? C_DANGER : C_CARD, dl ? 0xFFFF7A85 : C_ACCENT);
         }
-        boolean liked = likedTrackIds.contains(cur.id);
         if (playerLikeBtn != null) {
+            playerLikeBtn.setVisibility((isYandex || isSubsonic) ? View.VISIBLE : View.GONE);
+            boolean liked = likedTrackIds.contains(cur.id);
             playerLikeBtn.setIconType(liked ? IconType.HEART : IconType.HEART_OUTLINE);
             playerLikeBtn.setColors(liked ? 0xFF3A3110 : C_CARD, C_YELLOW);
         }
@@ -1023,48 +1133,56 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void onToggleTrackDownload() {
         final Track active = player != null ? player.getCurrentTrack() : null;
-        if (active == null || !Track.SOURCE_YANDEX.equals(active.source)) return;
+        if (active == null || Track.SOURCE_LOCAL.equals(active.source)) return;
         if (store.isDownloaded(active.id)) {
             store.deleteOfflineTrack(active.id);
-            toast("Удалено из памяти");
+            toast("Deleted");
             updatePlayerActionButtons(active);
             return;
         }
         if (store.promoteCacheToOffline(active, active.playlistTitle)) {
-            toast("Сохранено в офлайн!");
+            toast("Saved offline!");
             updatePlayerActionButtons(active);
             return;
         }
-        toast("Скачивание трека...");
+        toast("Downloading...");
         netExec.execute(() -> {
             try {
                 File dest = store.getOfflineFileForId(active.id);
-                api.downloadTrackToFile(active, dest, targetKbps);
+                if (player != null) {
+                    player.downloadAnyTrackToFile(active, dest, targetKbps, null);
+                } else {
+                    api.downloadTrackToFile(active, dest, targetKbps);
+                }
                 store.registerDownloaded(active, dest, active.playlistTitle);
                 ui.post(() -> {
-                    toast("Скачано в офлайн!");
+                    toast("Saved offline!");
                     updatePlayerActionButtons(player != null ? player.getCurrentTrack() : active);
                 });
             } catch (Throwable t) {
                 DiagLog.e("DL", "single download err", t);
-                ui.post(() -> toast("Ошибка скачивания"));
+                ui.post(() -> toast("Download error"));
             }
         });
     }
 
     private void onToggleTrackLike() {
         final Track active = player != null ? player.getCurrentTrack() : null;
-        if (active == null || !Track.SOURCE_YANDEX.equals(active.source) || !auth.isLoggedIn()) return;
+        if (active == null) return;
         final boolean nowLiked = !likedTrackIds.contains(active.id);
         if (nowLiked) likedTrackIds.add(active.id);
         else likedTrackIds.remove(active.id);
         updatePlayerActionButtons(active);
         netExec.execute(() -> {
             try {
-                api.likeTrack(active.id, nowLiked);
-                ui.post(() -> toast(nowLiked ? "В «Мне нравится»" : "Убрано из «Мне нравится»"));
+                if (Track.SOURCE_SUBSONIC.equals(active.source)) {
+                    subsonic.starTrack(active.id, nowLiked);
+                } else if (Track.SOURCE_YANDEX.equals(active.source) && auth.isLoggedIn()) {
+                    api.likeTrack(active.id, nowLiked);
+                }
+                ui.post(() -> toast(nowLiked ? "♥" : "♡"));
             } catch (Throwable t) {
-                ui.post(() -> toast("Ошибка лайка"));
+                ui.post(() -> toast("Error"));
             }
         });
     }
@@ -1270,37 +1388,44 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         LinearLayout col = makeCol();
         sv.addView(col);
 
-        col.addView(makeHeader("Память и настройки"));
+        col.addView(makeHeader(L10n.t("settings")));
 
         final TextView memNote = makeMutedNote("");
         final Runnable refreshMemNote = () -> {
             long freeMb = store.getFreeSpaceBytes() / (1024 * 1024);
             long offMb = store.getOfflineBytes() / (1024 * 1024);
             long cacheMb = store.getCacheBytes() / (1024 * 1024);
-            memNote.setText("Свободно: " + freeMb + " МБ\nСкачано: " + offMb + " МБ • Кэш: " + cacheMb + " МБ");
+            memNote.setText(L10n.tf("free_mb", freeMb) + "\nOffline: " + offMb + " MB • Cache: " + cacheMb + " MB");
         };
         refreshMemNote.run();
         col.addView(memNote);
 
-        final LinearLayout qualPill = (LinearLayout) makePill("🎚 Качество: " + targetKbps + " kbps",
-                "128 (эконом) / 192 / 320 kbps", C_CARD, C_TEXT, null);
+        // Instant in-app Language Switcher (Auto / RU / EN / ZH / ES / DE)
+        col.addView(makePill(L10n.tf("language", L10n.getCurrentLabel()),
+                "Auto / Русский / English / 中文 / Español / Deutsch", C_ACCENT_DARK, C_ACCENT, v -> {
+                    L10n.cycleLanguage();
+                    render();
+                }));
+
+        final LinearLayout qualPill = (LinearLayout) makePill(L10n.tf("quality", targetKbps),
+                "128 / 192 / 320 kbps", C_CARD, C_TEXT, null);
         final TextView qualTitleTv = (TextView) qualPill.getChildAt(0);
         qualPill.setOnClickListener(v -> {
             targetKbps = (targetKbps == 192) ? 320 : (targetKbps == 320 ? 128 : 192);
             if (player != null) player.setTargetKbps(targetKbps);
-            qualTitleTv.setText("🎚 Качество: " + targetKbps + " kbps");
+            qualTitleTv.setText(L10n.tf("quality", targetKbps));
         });
         col.addView(qualPill);
 
-        col.addView(makeSmallBtn("🧹 Очистить кэш", C_CARD, v -> {
+        col.addView(makeSmallBtn(L10n.t("clear_cache"), C_CARD, v -> {
             long freed = store.clearCache();
-            toast("Кэш очищен (" + (freed / 1024) + " КБ)");
+            toast("Cache -" + (freed / 1024) + " KB");
             refreshMemNote.run();
         }));
 
-        col.addView(makeSmallBtn("🗑 Удалить все загрузки Яндекса", C_DANGER, v -> {
+        col.addView(makeSmallBtn(L10n.t("delete_all_dl"), C_DANGER, v -> {
             int n = store.deleteAllOffline();
-            toast("Удалено файлов: " + n);
+            toast("-" + n);
             refreshMemNote.run();
         }));
 
@@ -1355,8 +1480,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.0.0"));
-        col.addView(makeSmallBtn("← Назад", C_CARD, v -> onBackPressed()));
+        col.addView(makeMutedNote("W-music v1.1.0"));
+        col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
     }

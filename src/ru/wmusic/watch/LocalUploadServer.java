@@ -42,6 +42,8 @@ public final class LocalUploadServer {
     }
 
     private final TrackStore store;
+    private final SubsonicApi subsonic;
+    private final SoundCloudApi soundCloud;
     private final Listener listener;
     private ServerSocket serverSocket;
     private ExecutorService workers;
@@ -53,8 +55,10 @@ public final class LocalUploadServer {
     private int port = 8090;
     private static final long IDLE_TIMEOUT_MS = 10L * 60_000L; // Auto-stop after 10 min idle
 
-    public LocalUploadServer(TrackStore store, Listener listener) {
+    public LocalUploadServer(TrackStore store, SubsonicApi subsonic, SoundCloudApi soundCloud, Listener listener) {
         this.store = store;
+        this.subsonic = subsonic;
+        this.soundCloud = soundCloud;
         this.listener = listener;
     }
 
@@ -216,6 +220,36 @@ public final class LocalUploadServer {
                 if (ok && listener != null) listener.onFilesChanged("Удалён: " + rawName);
                 sendText(out, ok ? 200 : 404, ok ? "OK" : "Not Found", "application/json; charset=utf-8",
                         "{\"ok\":" + ok + "}");
+            } else if ("POST".equals(method) && "/api/subsonic".equals(path)) {
+                long len = parseLong(headers.get("content-length"), -1);
+                if (len <= 0 || len > 8192) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", "Invalid payload");
+                    return;
+                }
+                String body = readBodyString(new BoundedInputStream(in, len));
+                try {
+                    JSONObject j = new JSONObject(body);
+                    String ver = subsonic.pingAndSave(j.optString("url"), j.optString("user"), j.optString("pass"));
+                    if (listener != null) listener.onFilesChanged("Navidrome OK (" + ver + ")");
+                    sendText(out, 200, "OK", "application/json; charset=utf-8", "{\"ok\":true,\"version\":\"" + ver + "\"}");
+                } catch (Throwable t) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
+                }
+            } else if ("POST".equals(method) && "/api/soundcloud".equals(path)) {
+                long len = parseLong(headers.get("content-length"), -1);
+                if (len <= 0 || len > 4096) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", "Invalid payload");
+                    return;
+                }
+                String body = readBodyString(new BoundedInputStream(in, len));
+                try {
+                    JSONObject j = new JSONObject(body);
+                    String uname = soundCloud.connectProfile(j.optString("profile"));
+                    if (listener != null) listener.onFilesChanged("SoundCloud: " + uname);
+                    sendText(out, 200, "OK", "application/json; charset=utf-8", "{\"ok\":true,\"user\":\"" + uname + "\"}");
+                } catch (Throwable t) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
+                }
             } else {
                 sendText(out, 404, "Not Found", "text/plain; charset=utf-8", "Not Found");
             }
@@ -327,50 +361,75 @@ public final class LocalUploadServer {
         }
     }
 
+    private static String readBodyString(InputStream in) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream(256);
+        byte[] buf = new byte[1024];
+        int r;
+        while ((r = in.read(buf)) != -1) baos.write(buf, 0, r);
+        return baos.toString("UTF-8");
+    }
+
     private static String buildWebUiHtml(String token) {
-        return "<!doctype html><html lang='ru'><head><meta charset='utf-8'/>"
+        return "<!doctype html><html><head><meta charset='utf-8'/>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'/>"
-                + "<title>W-music — Загрузка музыки на часы</title>"
+                + "<title>W-music • Watch Companion</title>"
                 + "<style>"
-                + "body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:#070a0f;color:#f0f5fa;padding:20px;max-width:560px;margin:0 auto}"
-                + "h1{font-size:22px;margin:0 0 6px;color:#2ee58c}p{color:#96a8bf;margin:0 0 18px;font-size:14px}"
-                + ".drop{border:2px dashed #2ee58c66;border-radius:18px;padding:28px 16px;text-align:center;background:#111824;cursor:pointer;transition:.15s}"
+                + "body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:#070a0f;color:#f0f5fa;padding:18px;max-width:560px;margin:0 auto}"
+                + "h1{font-size:21px;margin:0 0 6px;color:#2ee58c}h2{font-size:16px;margin:18px 0 8px}p{color:#96a8bf;margin:0 0 12px;font-size:13px}"
+                + ".card{background:#111824;border:1px solid #1f2a3a;border-radius:16px;padding:16px;margin-bottom:14px}"
+                + ".drop{border:2px dashed #2ee58c66;border-radius:14px;padding:22px 12px;text-align:center;background:#0c111a;cursor:pointer}"
                 + ".drop.over{background:#102b1f;border-color:#2ee58c}"
-                + ".btn{display:inline-block;background:#2ee58c;color:#070a0f;font-weight:700;border:none;border-radius:14px;padding:12px 20px;font-size:15px;cursor:pointer;margin-top:8px}"
-                + "#status{margin:14px 0;font-size:14px;color:#ffcc00;min-height:20px}"
-                + ".bar{height:8px;background:#1f2a3a;border-radius:99px;overflow:hidden;margin-bottom:16px;display:none}"
-                + ".bar>div{height:100%;background:#2ee58c;width:0%;transition:width .15s}"
-                + ".item{display:flex;align-items:center;justify-content:space-between;background:#111824;padding:12px 14px;border-radius:14px;margin:8px 0;gap:10px}"
-                + ".name{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-                + ".meta{font-size:12px;color:#96a8bf}.del{background:#5c1e26;color:#ff9aa2;border:none;border-radius:10px;padding:7px 11px;cursor:pointer;font-size:13px}"
+                + "input[type=text],input[type=password],input[type=url]{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #28364a;background:#070a0f;color:#fff;margin-bottom:8px;font-size:14px}"
+                + ".btn{display:inline-block;background:#2ee58c;color:#070a0f;font-weight:700;border:none;border-radius:12px;padding:10px 16px;font-size:14px;cursor:pointer}"
+                + ".st{margin:10px 0;font-size:13px;color:#ffcc00;min-height:18px}"
+                + ".bar{height:8px;background:#1f2a3a;border-radius:99px;overflow:hidden;margin:8px 0;display:none}.bar>div{height:100%;background:#2ee58c;width:0%}"
+                + ".item{display:flex;align-items:center;justify-content:space-between;background:#0c111a;padding:10px 12px;border-radius:12px;margin:6px 0;gap:10px}"
+                + ".name{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.meta{font-size:12px;color:#96a8bf}"
+                + ".del{background:#5c1e26;color:#ff9aa2;border:none;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px}"
                 + "</style></head><body>"
-                + "<h1>W-music • Загрузка на часы</h1>"
-                + "<p>Передайте MP3, M4A, AAC, WAV, OGG или FLAC с iPhone, Android или ПК прямо в память часов.</p>"
-                + "<div class='drop' id='drop'><div>Перетащите файлы сюда или нажмите кнопку</div>"
+                + "<h1>W-music • Wi-Fi Companion</h1>"
+                + "<div class='card'><h2 style='margin-top:0'>🎵 Upload MP3 / M4A / WAV / OGG / FLAC</h2>"
+                + "<div class='drop' id='drop'><div>Drop audio files here or tap button</div>"
                 + "<input type='file' id='pick' multiple accept='.mp3,.m4a,.aac,.wav,.ogg,.flac,audio/*' style='display:none'/>"
-                + "<button class='btn' onclick='document.getElementById(\"pick\").click()'>Выбрать музыку</button></div>"
-                + "<div id='status'></div><div class='bar' id='bar'><div id='fill'></div></div>"
-                + "<div id='free' class='meta' style='margin-bottom:8px'></div><div id='list'></div>"
+                + "<button class='btn' style='margin-top:10px' onclick='document.getElementById(\"pick\").click()'>Choose files</button></div>"
+                + "<div id='status' class='st'></div><div class='bar' id='bar'><div id='fill'></div></div>"
+                + "<div id='free' class='meta' style='margin-bottom:6px'></div><div id='list'></div></div>"
+                + "<div class='card'><h2 style='margin-top:0'>🌐 Connect Navidrome / Subsonic</h2>"
+                + "<p>Enter your OpenSubsonic / Navidrome / Airsonic server URL and credentials:</p>"
+                + "<input type='url' id='subUrl' placeholder='https://music.example.com'/>"
+                + "<input type='text' id='subUser' placeholder='Username'/>"
+                + "<input type='password' id='subPass' placeholder='Password'/>"
+                + "<button class='btn' onclick='saveSubsonic()'>Connect Navidrome</button><div id='subSt' class='st'></div></div>"
+                + "<div class='card'><h2 style='margin-top:0'>☁️ Connect SoundCloud</h2>"
+                + "<p>Paste your SoundCloud profile link or username (e.g. soundcloud.com/yourname):</p>"
+                + "<input type='text' id='scProf' placeholder='https://soundcloud.com/username'/>"
+                + "<button class='btn' onclick='saveSC()'>Connect SoundCloud</button><div id='scSt' class='st'></div></div>"
                 + "<script>"
                 + "const T='" + token + "';"
                 + "const st=document.getElementById('status'),bar=document.getElementById('bar'),fill=document.getElementById('fill');"
                 + "async function refresh(){const r=await fetch('/api/list?t='+T);const j=await r.json();"
-                + "document.getElementById('free').textContent='Свободно на часах: '+j.freeMb+' МБ • Треков: '+j.files.length;"
+                + "document.getElementById('free').textContent='Free: '+j.freeMb+' MB • Files: '+j.files.length;"
                 + "const el=document.getElementById('list');el.innerHTML='';"
                 + "j.files.forEach(f=>{const d=document.createElement('div');d.className='item';"
                 + "const left=document.createElement('div');left.style.minWidth='0';"
                 + "const n=document.createElement('div');n.className='name';n.textContent=f.name;"
-                + "const m=document.createElement('div');m.className='meta';m.textContent=(f.bytes/1048576).toFixed(1)+' МБ';"
+                + "const m=document.createElement('div');m.className='meta';m.textContent=(f.bytes/1048576).toFixed(1)+' MB';"
                 + "left.appendChild(n);left.appendChild(m);"
-                + "const b=document.createElement('button');b.className='del';b.textContent='Удалить';"
+                + "const b=document.createElement('button');b.className='del';b.textContent='Delete';"
                 + "b.onclick=async()=>{await fetch('/api/delete?t='+T+'&name='+encodeURIComponent(f.name),{method:'POST'});refresh();};"
                 + "d.appendChild(left);d.appendChild(b);el.appendChild(d);});}"
                 + "async function uploadFiles(files){if(!files||!files.length)return;bar.style.display='block';let ok=0;"
-                + "for(let i=0;i<files.length;i++){const f=files[i];st.textContent='Загрузка '+(i+1)+'/'+files.length+': '+f.name;"
+                + "for(let i=0;i<files.length;i++){const f=files[i];st.textContent='Uploading '+(i+1)+'/'+files.length+': '+f.name;"
                 + "fill.style.width=Math.round((i/files.length)*100)+'%';"
                 + "const r=await fetch('/api/upload?t='+T+'&name='+encodeURIComponent(f.name),{method:'POST',body:f});"
-                + "if(r.ok)ok++;else st.textContent='Ошибка ('+f.name+'): '+await r.text();}"
-                + "fill.style.width='100%';st.textContent='Готово! Загружено: '+ok+' из '+files.length;setTimeout(()=>bar.style.display='none',1200);refresh();}"
+                + "if(r.ok)ok++;else st.textContent='Error ('+f.name+'): '+await r.text();}"
+                + "fill.style.width='100%';st.textContent='Done! Uploaded: '+ok+'/'+files.length;setTimeout(()=>bar.style.display='none',1200);refresh();}"
+                + "async function saveSubsonic(){const o=document.getElementById('subSt');o.textContent='Checking...';"
+                + "const r=await fetch('/api/subsonic?t='+T,{method:'POST',body:JSON.stringify({url:subUrl.value,user:subUser.value,pass:subPass.value})});"
+                + "o.textContent=r.ok?'✓ Connected! Check your watch.':'Error: '+await r.text();}"
+                + "async function saveSC(){const o=document.getElementById('scSt');o.textContent='Checking...';"
+                + "const r=await fetch('/api/soundcloud?t='+T,{method:'POST',body:JSON.stringify({profile:scProf.value})});"
+                + "o.textContent=r.ok?'✓ Connected! Check your watch.':'Error: '+await r.text();}"
                 + "document.getElementById('pick').onchange=e=>{uploadFiles(e.target.files);e.target.value='';};"
                 + "const drop=document.getElementById('drop');"
                 + "drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};"

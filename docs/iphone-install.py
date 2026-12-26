@@ -322,6 +322,7 @@ def open_apk_stream(custom_url=None):
 
 def auto_discover_adb():
     print("Ищу часы с включённой «Отладкой по Wi-Fi» в локальной сети...")
+    print("(Экран часов должен быть включён, VPN на телефоне/ПК — выключен)")
     prefixes = set()
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -336,10 +337,13 @@ def auto_discover_adb():
     if len(prefixes) == 1:
         prefixes.update(["192.168.1", "192.168.0"])
 
+    sorted_prefixes = sorted(prefixes)
+    print(f"  Сканирую подсети: {', '.join(p + '.x' for p in sorted_prefixes)} (порт 5555)...")
+
     def probe(target_ip):
         try:
-            with socket.create_connection((target_ip, 5555), timeout=0.6) as s:
-                s.settimeout(0.6)
+            with socket.create_connection((target_ip, 5555), timeout=1.15) as s:
+                s.settimeout(1.15)
                 payload = b"host::\x00"
                 hdr = struct.pack("<6I", CMD_CNXN, 0x01000000, 4096, len(payload), sum(payload), CMD_CNXN ^ 0xFFFFFFFF)
                 s.sendall(hdr + payload)
@@ -349,41 +353,53 @@ def auto_discover_adb():
             return None
         return None
 
-    targets = [f"{p}.{i}" for p in sorted(prefixes) for i in range(1, 255)]
+    targets = [f"{p}.{i}" for p in sorted_prefixes for i in range(1, 255)]
     with ThreadPoolExecutor(max_workers=64) as ex:
-        return [r for r in ex.map(probe, targets) if r]
+        found = [r for r in ex.map(probe, targets) if r]
+    if not found:
+        print("  Первая попытка не нашла часы — делаю повторный проход (разбудите экран часов)...")
+        with ThreadPoolExecutor(max_workers=64) as ex:
+            found = [r for r in ex.map(probe, targets) if r]
+    return found
 
 
 def main():
     print("=== W-music Installer (iPhone a-Shell / Python) ===")
     custom_apk = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1].startswith("http") else None
-    found = auto_discover_adb()
-    if not found:
-        print("Часы не найдены автоматически. Проверьте: экран часов включён, VPN на iPhone выключен, Wi-Fi отладка активна.")
-        addr = input("Введите IP:ПОРТ часов вручную (например 192.168.1.121:5555): ").strip()
-        if not addr:
-            return
-    elif len(found) == 1:
-        addr = found[0]
-        print(f"✓ Найдены часы: {addr}")
-    else:
-        for idx, item in enumerate(found, 1):
-            print(f"  {idx}) {item}")
-        pick = input("Выберите номер [1]: ").strip() or "1"
-        addr = found[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(found) else found[0]
+    addr = ""
+    while not addr:
+        found = auto_discover_adb()
+        if len(found) == 1:
+            addr = found[0]
+            print(f"✓ Найдены часы: {addr}")
+        elif len(found) > 1:
+            print("Найдены устройства:")
+            for idx, item in enumerate(found, 1):
+                print(f"  {idx}) {item}")
+            pick = input("Выберите номер [1]: ").strip() or "1"
+            addr = found[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(found) else found[0]
+        else:
+            print("Часы не найдены. Проверьте: 1) экран часов включён, 2) VPN выключен, 3) в Настройках iPhone у a-Shell разрешена «Локальная сеть».")
+            raw = input("Нажмите Enter чтобы искать снова, введите IP:ПОРТ вручную, или 'q' для выхода: ").strip()
+            if raw.lower() in ("q", "quit", "exit"):
+                return
+            if raw:
+                addr = raw if ":" in raw else f"{raw}:5555"
 
-    print(f"Подключение к {addr}...")
+    print(f"[1/5] Подключение по ADB к {addr}...")
     adb = ADB(addr)
     try:
         model = adb.shell("getprop ro.product.model")
-        print(f"Подключено! Модель: {model}")
+        print(f"✓ Подключено! Модель часов: {model}")
         remote = "/data/local/tmp/wmusic.apk"
+        print("[2/5] Скачивание и передача W-music.apk на часы...")
         with open_apk_stream(custom_apk) as r:
             total = int(r.headers.get("Content-Length") or 0)
             adb.push_stream(remote, r, total)
-        print("Установка W-music...")
+        print("[3/5] Установка W-music на часы...")
         out = adb.shell(f"pm install -r '{remote}'")
         if "Success" not in out:
+            print("  Применяю обход Huawei packageinstaller...")
             try:
                 adb.shell("pm disable-user --user 0 com.android.packageinstaller")
                 out = adb.shell(f"pm install -r '{remote}'")
@@ -397,7 +413,7 @@ def main():
             raise RuntimeError(f"Ошибка установки: {out}")
         print("✓ W-music установлен!")
 
-        print("Настройка прав фонового воспроизведения (Doze whitelist + WakeLock)...")
+        print("[4/5] Выдача прав для стабильного фона (Doze whitelist + WakeLock)...")
         for c in [
             f"dumpsys deviceidle whitelist +{PKG}",
             f"cmd appops set {PKG} RUN_IN_BACKGROUND allow",
@@ -405,9 +421,10 @@ def main():
             f"cmd appops set {PKG} WAKE_LOCK allow",
         ]:
             adb.shell(c)
+        print("[5/5] Запуск W-music на часах...")
         adb.shell(f"am start -n {PKG}/.MainActivity")
-        print("✓ Готово! W-music запущен на часах.")
-        print("  Логи с часов будут автоматически выгружаться на dev-сервер.")
+        print("✓ ГОТОВО! W-music запущен на часах.")
+        print("  Совет: выключите «Отладку по Wi-Fi» на часах, чтобы экономить батарею.")
     finally:
         adb.close()
 
