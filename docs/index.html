@@ -44,27 +44,60 @@
   .btn-ghost{background:var(--card);color:var(--text);border:1px solid var(--line)}
   .btn-apple{background:#1b2434;color:#fff;border:1px solid #2f3e57}
   .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px}
+  .watch-stage{display:flex;flex-direction:column;align-items:center;gap:16px}
+  .watch-body{
+    position:relative;width:276px;height:276px;border-radius:50%;
+    background:linear-gradient(145deg,#3b4554,#141922 45%,#283140);
+    padding:12px;box-shadow:0 24px 60px rgba(0,0,0,.65),inset 0 1px 2px rgba(255,255,255,.25);
+  }
+  .watch-crown{
+    position:absolute;right:-11px;top:66px;width:12px;height:34px;border-radius:5px;
+    background:linear-gradient(180deg,#596578,#202733,#4b5668);
+    box-shadow:2px 2px 8px rgba(0,0,0,.6);
+  }
+  .watch-btn-low{
+    position:absolute;right:-8px;bottom:70px;width:9px;height:30px;border-radius:4px;
+    background:linear-gradient(180deg,#495466,#1e242f);
+  }
   .watch-mock{
-    width:274px;height:274px;margin:0 auto;border-radius:50%;
+    width:100%;height:100%;border-radius:50%;
     background:#000;
-    border:7px solid #1b222e;
-    box-shadow:0 24px 60px rgba(0,0,0,.7), inset 0 0 0 1px #273244;
     display:flex;flex-direction:column;align-items:center;justify-content:center;
-    padding:22px 24px 16px;text-align:center;position:relative;overflow:hidden;
+    padding:20px 22px 14px;text-align:center;position:relative;overflow:hidden;
+  }
+  .watch-glow{
+    position:absolute;inset:0;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle at 50% 42%, var(--w-glow, rgba(46,229,140,.18)), transparent 68%);
+    transition:background .28s ease;
   }
   .watch-arc{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);pointer-events:none}
-  .watch-mock .st{font-size:10px;color:var(--accent);font-weight:700;letter-spacing:.03em;margin-bottom:2px;position:relative}
-  .watch-mock .tr{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;position:relative}
-  .watch-mock .ar{font-size:11px;color:var(--muted);margin-bottom:10px;position:relative}
-  .watch-mock .ctrls{display:flex;align-items:center;gap:14px;margin-bottom:9px;position:relative}
-  .wbtn{width:42px;height:42px;border-radius:50%;background:#1a1d24;display:grid;place-items:center}
-  .wbtn.big{width:56px;height:56px;background:var(--accent);box-shadow:0 6px 20px rgba(46,229,140,.28)}
-  .wbtn.sm{width:34px;height:34px;background:#1a1d24}
+  .watch-arc-fill{transition:stroke .25s ease, stroke-dashoffset .35s ease}
+  .watch-mock .st{font-size:10px;color:var(--w-accent,#2ee58c);font-weight:700;letter-spacing:.03em;margin-bottom:2px;position:relative;transition:color .25s}
+  .watch-mock .tr{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:178px;position:relative}
+  .watch-mock .ar{font-size:11px;color:#b2c0d3;margin-bottom:9px;position:relative}
+  .watch-mock .ctrls{display:flex;align-items:center;gap:13px;margin-bottom:8px;position:relative}
+  .wbtn{width:40px;height:40px;border-radius:50%;background:#1a1d24;display:grid;place-items:center;border:none;padding:0;cursor:pointer;transition:transform .12s, background .2s, box-shadow .25s}
+  .wbtn:active{transform:scale(.93)}
+  .wbtn.big{width:54px;height:54px;background:var(--w-accent,#2ee58c);box-shadow:0 6px 20px var(--w-shadow, rgba(46,229,140,.3))}
+  .wbtn.sm{width:33px;height:33px;background:#1a1d24}
   .wbtn.sm.liked{background:#3a3110}
-  .wbtn.xs{width:26px;height:26px;background:#1a1d24}
-  .watch-mock .acts{display:flex;align-items:center;gap:12px;margin-bottom:8px;position:relative}
-  .watch-mock .vol{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:var(--muted);position:relative}
-  .watch-mock .mode{font-size:9px;color:#6b778c;margin-top:4px;position:relative}
+  .wbtn.sm.starred{background:#122b44}
+  .wbtn.sm.del{background:#321720}
+  .wbtn.sm.dl{background:var(--w-accent-dim, #102b1f)}
+  .wbtn.xs{width:25px;height:25px;background:#1a1d24}
+  .wbtn.hidden{display:none}
+  .watch-mock .acts{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:7px;min-height:33px;position:relative}
+  .watch-mock .vol{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:#c2cfdf;position:relative}
+  .watch-mock .mode{font-size:9.5px;color:#93a4ba;margin-top:3px;position:relative}
+  .swatches{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:340px}
+  .sw{
+    border:1px solid #2c3b52;background:#121822;color:var(--muted);
+    padding:6px 11px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;transition:.15s;
+    display:inline-flex;align-items:center;gap:6px;
+  }
+  .sw i{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .sw:hover{color:#fff;border-color:#445a78}
+  .sw.active{color:#fff;border-color:var(--sw-c, var(--accent));background:var(--sw-bg, #14271e)}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-bottom:48px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
   .card h3{margin:0 0 8px;font-size:17px} .card p{margin:0;color:var(--muted);font-size:14px}
@@ -117,64 +150,86 @@
         <a class="btn btn-ghost" href="https://github.com/ortailss/w-music/releases/latest" target="_blank" rel="noopener" data-i="cta_apk">Скачать W-music.apk ↗</a>
       </div>
     </div>
-    <div class="watch-mock" aria-label="W-music Watch Player UI">
-      <!-- Perimeter circular progress arc matching ArcProgressView -->
-      <svg class="watch-arc" viewBox="0 0 260 260" fill="none">
-        <circle cx="130" cy="130" r="125" stroke="#17221e" stroke-width="4"/>
-        <circle cx="130" cy="130" r="125" stroke="#2ee58c" stroke-width="4" stroke-linecap="round"
-                stroke-dasharray="785.4" stroke-dashoffset="420" transform="rotate(-90 130 130)"/>
-      </svg>
-      <div class="st">● OFFLINE • 1:24/3:19</div>
-      <div class="tr">Midnight Drive</div>
-      <div class="ar">W-music • 192 kbps</div>
-      <div class="ctrls">
-        <div class="wbtn">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff">
-            <rect x="4" y="5" width="3" height="14" rx="1.2"/>
-            <path d="M19 5.5L9.2 12L19 18.5V5.5Z"/>
+    <div class="watch-stage">
+      <div class="watch-body" id="watchMock">
+        <div class="watch-crown"></div>
+        <div class="watch-btn-low"></div>
+        <div class="watch-mock" aria-label="W-music Watch Player UI">
+          <div class="watch-glow"></div>
+          <!-- Perimeter circular progress arc matching ArcProgressView -->
+          <svg class="watch-arc" viewBox="0 0 260 260" fill="none">
+            <circle cx="130" cy="130" r="125" stroke="#182026" stroke-width="4"/>
+            <circle id="wArcFill" class="watch-arc-fill" cx="130" cy="130" r="125" stroke="#2ee58c" stroke-width="4" stroke-linecap="round"
+                    stroke-dasharray="785.4" stroke-dashoffset="420" transform="rotate(-90 130 130)"/>
           </svg>
-        </div>
-        <div class="wbtn big">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="#000">
-            <rect x="6" y="4.5" width="4.4" height="15" rx="1.6"/>
-            <rect x="13.6" y="4.5" width="4.4" height="15" rx="1.6"/>
-          </svg>
-        </div>
-        <div class="wbtn">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff">
-            <path d="M5 5.5L14.8 12L5 18.5V5.5Z"/>
-            <rect x="17" y="5" width="3" height="14" rx="1.2"/>
-          </svg>
+          <div class="st" id="wStatus">● ОФЛАЙН • 1:24/3:19</div>
+          <div class="tr" id="wTitle">Midnight Drive</div>
+          <div class="ar" id="wArtist">Моя волна • 192 kbps</div>
+          <div class="ctrls">
+            <button type="button" class="wbtn" aria-label="Previous" onclick="cycleSource(-1)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="#fff">
+                <rect x="4" y="5" width="3" height="14" rx="1.2"/>
+                <path d="M19 5.5L9.2 12L19 18.5V5.5Z"/>
+              </svg>
+            </button>
+            <button type="button" class="wbtn big" id="wPlayBtn" aria-label="Play/Pause" onclick="togglePlay()">
+              <svg id="wIconPause" width="23" height="23" viewBox="0 0 24 24" fill="#000">
+                <rect x="6" y="4.5" width="4.4" height="15" rx="1.6"/>
+                <rect x="13.6" y="4.5" width="4.4" height="15" rx="1.6"/>
+              </svg>
+              <svg id="wIconPlay" width="23" height="23" viewBox="0 0 24 24" fill="#000" style="display:none">
+                <path d="M7.5 4.8L19.5 12L7.5 19.2V4.8Z"/>
+              </svg>
+            </button>
+            <button type="button" class="wbtn" aria-label="Next" onclick="cycleSource(1)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="#fff">
+                <path d="M5 5.5L14.8 12L5 18.5V5.5Z"/>
+                <rect x="17" y="5" width="3" height="14" rx="1.2"/>
+              </svg>
+            </button>
+          </div>
+          <div class="acts">
+            <div class="wbtn sm" id="wBtnDislike" title="Dislike">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9fb0c6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="17" y="5" width="4" height="9" rx="1"/>
+                <path d="M17 6H8.5L5 13h6l-.8 6.5 3-1 3.8-4.5"/>
+              </svg>
+            </div>
+            <div class="wbtn sm del" id="wBtnCache" title="Offline / Delete">
+              <svg id="wIconTrash" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ff6b8b" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 7h16"/><path d="M9 7V4.8c0-.4.3-.8.8-.8h4.4c.5 0 .8.4.8.8V7"/><path d="M6.5 7l1 12.2c.1.9.8 1.6 1.7 1.6h5.6c.9 0 1.6-.7 1.7-1.6L17.5 7"/><path d="M10 11v6"/><path d="M14 11v6"/>
+              </svg>
+              <svg id="wIconDl" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+                <path d="M12 4v11"/><path d="M7.5 11.5L12 16l4.5-4.5"/><path d="M5 19.5h14"/>
+              </svg>
+            </div>
+            <div class="wbtn sm liked" id="wBtnLike" title="Like / Favorite">
+              <svg id="wIconHeart" width="15" height="15" viewBox="0 0 24 24" fill="#ffcc00">
+                <path d="M12 20.5C6.2 15.8 3.5 12.2 3.5 8.6C3.5 5.7 5.8 3.8 8.4 3.8C10.1 3.8 11.4 4.7 12 6C12.6 4.7 13.9 3.8 15.6 3.8C18.2 3.8 20.5 5.7 20.5 8.6C20.5 12.2 17.8 15.8 12 20.5Z"/>
+              </svg>
+              <svg id="wIconStar" width="15" height="15" viewBox="0 0 24 24" fill="#56a8ff" style="display:none">
+                <path d="M12 3.4l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.3 6.6 20.2l1-6.1-4.4-4.3 6.1-.9L12 3.4z"/>
+              </svg>
+            </div>
+          </div>
+          <div class="vol">
+            <button type="button" class="wbtn xs" aria-label="Volume down" onclick="stepVol(-10)">
+              <svg width="11" height="11" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="12" x2="18" y2="12"/></svg>
+            </button>
+            <span id="wVol">70%</span>
+            <button type="button" class="wbtn xs" aria-label="Volume up" onclick="stepVol(10)">
+              <svg width="11" height="11" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="12" x2="18" y2="12"/><line x1="12" y1="6" x2="12" y2="18"/></svg>
+            </button>
+          </div>
+          <div class="mode" id="wMode">Повтор всех</div>
         </div>
       </div>
-      <div class="acts">
-        <div class="wbtn sm">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#98a2b3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="17" y="5" width="4" height="9" rx="1"/>
-            <path d="M17 6H8.5L5 13h6l-.8 6.5 3-1 3.8-4.5"/>
-          </svg>
-        </div>
-        <div class="wbtn sm">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2ee58c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 4v11"/><path d="M7.5 11.5L12 16l4.5-4.5"/><path d="M5 19.5h14"/>
-          </svg>
-        </div>
-        <div class="wbtn sm liked">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffcc00">
-            <path d="M12 20.5C6.2 15.8 3.5 12.2 3.5 8.6C3.5 5.7 5.8 3.8 8.4 3.8C10.1 3.8 11.4 4.7 12 6C12.6 4.7 13.9 3.8 15.6 3.8C18.2 3.8 20.5 5.7 20.5 8.6C20.5 12.2 17.8 15.8 12 20.5Z"/>
-          </svg>
-        </div>
+      <div class="swatches" role="tablist" aria-label="Music source preview">
+        <button type="button" class="sw active" data-src="yandex" style="--sw-c:#2ee58c;--sw-bg:#102b1f" onclick="setSource('yandex')"><i style="background:#2ee58c"></i><span data-i="sw_ym">Яндекс Музыка</span></button>
+        <button type="button" class="sw" data-src="soundcloud" style="--sw-c:#ff6a00;--sw-bg:#2d180a" onclick="setSource('soundcloud')"><i style="background:#ff6a00"></i><span>SoundCloud</span></button>
+        <button type="button" class="sw" data-src="subsonic" style="--sw-c:#56a8ff;--sw-bg:#10233a" onclick="setSource('subsonic')"><i style="background:#56a8ff"></i><span>Navidrome</span></button>
+        <button type="button" class="sw" data-src="local" style="--sw-c:#a78bfa;--sw-bg:#201836" onclick="setSource('local')"><i style="background:#a78bfa"></i><span data-i="sw_loc">Локально (MP3)</span></button>
       </div>
-      <div class="vol">
-        <div class="wbtn xs">
-          <svg width="12" height="12" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="12" x2="18" y2="12"/></svg>
-        </div>
-        <span>70%</span>
-        <div class="wbtn xs">
-          <svg width="12" height="12" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="12" x2="18" y2="12"/><line x1="12" y1="6" x2="12" y2="18"/></svg>
-        </div>
-      </div>
-      <div class="mode">Repeat all</div>
     </div>
   </section>
 
@@ -313,7 +368,11 @@
 const I18N = {
   ru: {
     nav_sources:"Источники", nav_install:"Установка", nav_devices:"Часы", nav_sec:"Безопасность",
-    badge:"v1.2.3 • ~169 КБ • 5 языков • Без Google-сервисов",
+    badge:"v1.2.5 • ~169 КБ • 5 языков • Без Google-сервисов",
+    sw_ym:"Яндекс Музыка", sw_loc:"Локально (MP3)",
+    st_offline:"ОФЛАЙН", st_stream:"СТРИМ", st_local:"ЛОКАЛЬНО",
+    m_all:"Повтор всех", m_shuf:"Вперемешку", m_one:"Повтор трека",
+    ym_ar:"Моя волна • 192 kbps", loc_ar:"Локальный MP3 • 320 kbps",
     hero_h1:"Автономная музыка на часах — без телефона и сети",
     hero_lead:"Лёгкий мультистриминговый плеер для Huawei Watch 3 / 4 и Wear OS: Яндекс Музыка, Navidrome / Subsonic, SoundCloud и загрузка своих MP3 с любого устройства по Wi-Fi QR.",
     cta_install:"Установить за 2 минуты", cta_apk:"Скачать W-music.apk ↗",
@@ -346,7 +405,11 @@ const I18N = {
   },
   en: {
     nav_sources:"Sources", nav_install:"Install", nav_devices:"Watches", nav_sec:"Security",
-    badge:"v1.2.3 • ~169 KB • 5 Languages • Zero GMS",
+    badge:"v1.2.5 • ~169 KB • 5 Languages • Zero GMS",
+    sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
+    st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
+    m_all:"Repeat all", m_shuf:"Shuffle", m_one:"Repeat one",
+    ym_ar:"My Wave • 192 kbps", loc_ar:"Local MP3 • 320 kbps",
     hero_h1:"Standalone offline music on your wrist — no phone required",
     hero_lead:"Ultra-lightweight multi-source player for Huawei Watch 3 / 4 & Wear OS: Yandex Music, Navidrome / Subsonic, SoundCloud, and browser Wi-Fi MP3 transfer via QR.",
     cta_install:"Install in 2 minutes", cta_apk:"Download W-music.apk ↗",
@@ -379,7 +442,11 @@ const I18N = {
   },
   zh: {
     nav_sources:"音乐源", nav_install:"安装", nav_devices:"支持型号", nav_sec:"安全",
-    badge:"v1.2.3 • ~169 KB • 5 种语言 • 无需 GMS",
+    badge:"v1.2.5 • ~169 KB • 5 种语言 • 无需 GMS",
+    sw_ym:"Yandex 音乐", sw_loc:"本地 MP3",
+    st_offline:"离线", st_stream:"在线", st_local:"本地",
+    m_all:"列表循环", m_shuf:"随机播放", m_one:"单曲循环",
+    ym_ar:"个性电台 • 192 kbps", loc_ar:"本地 MP3 • 320 kbps",
     hero_h1:"手表独立离线音乐播放器 — 无需手机与网络",
     hero_lead:"专为华为 Watch 3/4 (HarmonyOS) 与 Wear OS 打造的轻量播放器：支持 Yandex 音乐、Navidrome / Subsonic、SoundCloud 及 Wi-Fi 扫码传本地 MP3。",
     cta_install:"2 分钟快速安装", cta_apk:"下载 W-music.apk ↗",
@@ -411,7 +478,11 @@ const I18N = {
   },
   es: {
     nav_sources:"Fuentes", nav_install:"Instalar", nav_devices:"Relojes", nav_sec:"Seguridad",
-    badge:"v1.2.3 • ~169 KB • 5 idiomas • Sin GMS",
+    badge:"v1.2.5 • ~169 KB • 5 idiomas • Sin GMS",
+    sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
+    st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
+    m_all:"Repetir todo", m_shuf:"Aleatorio", m_one:"Repetir una",
+    ym_ar:"Mi Onda • 192 kbps", loc_ar:"MP3 local • 320 kbps",
     hero_h1:"Música offline independiente en tu reloj — sin teléfono",
     hero_lead:"Reproductor ultraligero para Huawei Watch 3/4 y Wear OS: Yandex Music, Navidrome / Subsonic, SoundCloud y subida de MP3 por Wi-Fi QR.",
     cta_install:"Instalar en 2 minutos", cta_apk:"Descargar W-music.apk ↗",
@@ -443,7 +514,11 @@ const I18N = {
   },
   de: {
     nav_sources:"Quellen", nav_install:"Installation", nav_devices:"Uhren", nav_sec:"Sicherheit",
-    badge:"v1.2.3 • ~169 KB • 5 Sprachen • Ohne GMS",
+    badge:"v1.2.5 • ~169 KB • 5 Sprachen • Ohne GMS",
+    sw_ym:"Yandex Music", sw_loc:"Lokal (MP3)",
+    st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOKAL",
+    m_all:"Alle wiederholen", m_shuf:"Zufällig", m_one:"Titel wiederholen",
+    ym_ar:"Mein Mix • 192 kbps", loc_ar:"Lokales MP3 • 320 kbps",
     hero_h1:"Autarke Offline-Musik auf deiner Uhr — ganz ohne Handy",
     hero_lead:"Ultraleichter Multi-Source-Player für Huawei Watch 3/4 & Wear OS: Yandex Music, Navidrome / Subsonic, SoundCloud und lokaler Wi-Fi MP3-Upload per QR.",
     cta_install:"In 2 Minuten installieren", cta_apk:"W-music.apk laden ↗",
@@ -475,15 +550,138 @@ const I18N = {
   }
 };
 
+let curLang = 'ru';
+let curSource = 'yandex';
+let isPlaying = true;
+let curVol = 70;
+let latestTag = null;
+
+const SOURCE_PRESETS = {
+  yandex: {
+    accent: '#2ee58c', accentDim: '#102b1f',
+    glow: 'rgba(46,229,140,.18)', shadow: 'rgba(46,229,140,.30)',
+    dashOffset: 420,
+    stKey: 'st_offline', time: '1:24/3:19',
+    title: 'Midnight Drive', arKey: 'ym_ar',
+    dislike: true, cached: true, likeType: 'heart',
+    vol: 70, modeKey: 'm_all'
+  },
+  soundcloud: {
+    accent: '#ff6a00', accentDim: '#2d180a',
+    glow: 'rgba(255,106,0,.20)', shadow: 'rgba(255,106,0,.32)',
+    dashOffset: 520,
+    stKey: 'st_stream', time: '0:52/2:48',
+    title: 'Sunset Tape (Flip)', arFixed: 'SoundCloud • 128 kbps',
+    dislike: false, cached: false, likeType: 'heart',
+    vol: 65, modeKey: 'm_shuf'
+  },
+  subsonic: {
+    accent: '#56a8ff', accentDim: '#10233a',
+    glow: 'rgba(86,168,255,.20)', shadow: 'rgba(86,168,255,.32)',
+    dashOffset: 345,
+    stKey: 'st_offline', time: '2:10/4:05',
+    title: 'Starlight (FLAC)', arFixed: 'Navidrome • 320 kbps',
+    dislike: false, cached: true, likeType: 'star',
+    vol: 80, modeKey: 'm_all'
+  },
+  local: {
+    accent: '#a78bfa', accentDim: '#201836',
+    glow: 'rgba(167,139,250,.20)', shadow: 'rgba(167,139,250,.32)',
+    dashOffset: 535,
+    stKey: 'st_local', time: '1:08/3:42',
+    title: "Block Rockin' Beats", arKey: 'loc_ar',
+    dislike: false, cached: true, likeType: 'none',
+    vol: 60, modeKey: 'm_one'
+  }
+};
+const SOURCE_ORDER = ['yandex', 'soundcloud', 'subsonic', 'local'];
+
+function renderWatchMock(keepVol){
+  const p = SOURCE_PRESETS[curSource] || SOURCE_PRESETS.yandex;
+  const dict = I18N[curLang] || I18N.en;
+  const mock = document.getElementById('watchMock');
+  if (!mock) return;
+  mock.style.setProperty('--w-accent', p.accent);
+  mock.style.setProperty('--w-accent-dim', p.accentDim);
+  mock.style.setProperty('--w-glow', p.glow);
+  mock.style.setProperty('--w-shadow', p.shadow);
+
+  const arc = document.getElementById('wArcFill');
+  arc.setAttribute('stroke', p.accent);
+  arc.setAttribute('stroke-dashoffset', String(p.dashOffset));
+
+  document.getElementById('wStatus').textContent = '● ' + (dict[p.stKey] || 'OFFLINE') + ' • ' + p.time;
+  document.getElementById('wTitle').textContent = p.title;
+  document.getElementById('wArtist').textContent = p.arFixed || dict[p.arKey] || '';
+  document.getElementById('wMode').textContent = dict[p.modeKey] || '';
+
+  // Dislike button (only Yandex Music)
+  document.getElementById('wBtnDislike').classList.toggle('hidden', !p.dislike);
+
+  // Cache button: Trash (downloaded/local) vs Download (streaming)
+  const btnCache = document.getElementById('wBtnCache');
+  btnCache.classList.toggle('del', p.cached);
+  btnCache.classList.toggle('dl', !p.cached);
+  document.getElementById('wIconTrash').style.display = p.cached ? '' : 'none';
+  const dlIcon = document.getElementById('wIconDl');
+  dlIcon.style.display = p.cached ? 'none' : '';
+  dlIcon.style.color = p.accent;
+
+  // Like/Star button: Heart (Yandex/SC), Star (Navidrome), Hidden (Local MP3)
+  const btnLike = document.getElementById('wBtnLike');
+  btnLike.classList.toggle('hidden', p.likeType === 'none');
+  btnLike.classList.toggle('liked', p.likeType === 'heart');
+  btnLike.classList.toggle('starred', p.likeType === 'star');
+  document.getElementById('wIconHeart').style.display = p.likeType === 'heart' ? '' : 'none';
+  document.getElementById('wIconStar').style.display = p.likeType === 'star' ? '' : 'none';
+
+  if (!keepVol) curVol = p.vol;
+  document.getElementById('wVol').textContent = curVol + '%';
+
+  document.querySelectorAll('.sw').forEach(b=>{
+    const on = b.getAttribute('data-src') === curSource;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+
+function setSource(src){
+  if (!SOURCE_PRESETS[src]) return;
+  curSource = src;
+  isPlaying = true;
+  document.getElementById('wIconPause').style.display = '';
+  document.getElementById('wIconPlay').style.display = 'none';
+  renderWatchMock(false);
+}
+function cycleSource(delta){
+  const i = SOURCE_ORDER.indexOf(curSource);
+  setSource(SOURCE_ORDER[(i + delta + SOURCE_ORDER.length) % SOURCE_ORDER.length]);
+}
+function togglePlay(){
+  isPlaying = !isPlaying;
+  document.getElementById('wIconPause').style.display = isPlaying ? '' : 'none';
+  document.getElementById('wIconPlay').style.display = isPlaying ? 'none' : '';
+}
+function stepVol(d){
+  curVol = Math.max(0, Math.min(100, curVol + d));
+  document.getElementById('wVol').textContent = curVol + '%';
+}
+
 function setLang(code){
-  const dict = I18N[code] || I18N.en;
-  document.documentElement.lang = code;
+  curLang = I18N[code] ? code : 'en';
+  const dict = I18N[curLang];
+  document.documentElement.lang = curLang;
   document.querySelectorAll('[data-i]').forEach(el=>{
     const k = el.getAttribute('data-i');
-    if (dict[k]) el.textContent = dict[k];
+    if (dict[k]) {
+      let txt = dict[k];
+      if (k === 'badge' && latestTag) txt = txt.replace(/v\d+\.\d+\.\d+/, latestTag);
+      el.textContent = txt;
+    }
   });
-  document.querySelectorAll('.lang-btn').forEach(b=>b.classList.toggle('active', b.getAttribute('data-lang')===code));
-  try { localStorage.setItem('wmusic_site_lang', code); } catch(e){}
+  document.querySelectorAll('.lang-btn').forEach(b=>b.classList.toggle('active', b.getAttribute('data-lang')===curLang));
+  renderWatchMock(true);
+  try { localStorage.setItem('wmusic_site_lang', curLang); } catch(e){}
 }
 function showTab(id, btn){
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
@@ -508,6 +706,14 @@ function copyText(id, btn){
   else if (/Mac|Linux/i.test(ua)) tab = 'mac';
   var b = document.querySelector('.tab[data-tab="'+tab+'"]');
   if (b) showTab(tab, b);
+  fetch('https://api.github.com/repos/ortailss/w-music/releases/latest')
+    .then(r => r.ok ? r.json() : null)
+    .then(rel => {
+      if (rel && rel.tag_name) {
+        latestTag = rel.tag_name;
+        setLang(curLang);
+      }
+    }).catch(() => {});
 })();
 </script>
 </body>
