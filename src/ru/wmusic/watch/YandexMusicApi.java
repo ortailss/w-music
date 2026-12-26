@@ -293,6 +293,7 @@ public final class YandexMusicApi {
     public interface DownloadControl {
         boolean isAborted();
         void onProgress(int percent);
+        default boolean shouldYield() { return false; }
     }
 
     public void downloadTrackToFile(Track track, File destFile, int targetKbps) throws Exception {
@@ -328,6 +329,10 @@ public final class YandexMusicApi {
                 }
                 fos.write(buf, 0, r);
                 read += r;
+                if (ctrl != null && ctrl.shouldYield()) {
+                    // Gently yield Wi-Fi bandwidth while user is actively waiting for a track to start playing
+                    try { Thread.sleep(120L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+                }
                 if (ctrl != null && total > 0) {
                     int pct = (int) Math.min(100L, (read * 100L) / total);
                     if (pct >= lastPct + 12 || pct == 100) {

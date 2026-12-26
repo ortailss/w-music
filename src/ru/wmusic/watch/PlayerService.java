@@ -367,10 +367,15 @@ public final class PlayerService extends Service {
             int ok = 0;
             for (int i = 0; i < list.size(); i++) {
                 if (batchCancelRequested) break;
+                // Wait briefly if user is actively loading a track to play right now (priority to playback!)
+                while (isPreparing && !batchCancelRequested) {
+                    try { Thread.sleep(200L); } catch (InterruptedException ignored) { break; }
+                }
+                if (batchCancelRequested) break;
                 Track t = list.get(i);
                 batchDoneCount = i;
                 batchStatusText = (i + 1) + "/" + list.size() + " • " + t.title;
-                if (!isPlaying) {
+                if (!isPlaying && !isPreparing) {
                     enterForegroundText("Скачивание: " + playlistTitle, batchStatusText);
                 }
                 notifyUi();
@@ -384,6 +389,7 @@ public final class PlayerService extends Service {
                             new YandexMusicApi.DownloadControl() {
                                 @Override public boolean isAborted() { return batchCancelRequested; }
                                 @Override public void onProgress(int percent) {}
+                                @Override public boolean shouldYield() { return isPreparing; }
                             });
                     if (saved) {
                         store.registerDownloaded(t, dest, playlistTitle);
@@ -466,9 +472,13 @@ public final class PlayerService extends Service {
             int total = Math.min(count, collected.size());
             for (int i = 0; i < total; i++) {
                 if (batchCancelRequested) break;
+                while (isPreparing && !batchCancelRequested) {
+                    try { Thread.sleep(200L); } catch (InterruptedException ignored) { break; }
+                }
+                if (batchCancelRequested) break;
                 Track t = collected.get(i);
                 batchStatusText = (i + 1) + "/" + total + " • " + t.title;
-                if (!isPlaying) enterForegroundText("Волна в дорогу", batchStatusText);
+                if (!isPlaying && !isPreparing) enterForegroundText("Волна в дорогу", batchStatusText);
                 notifyUi();
                 try {
                     if (store.isDownloaded(t.id) || store.promoteCacheToOffline(t, TrackStore.GROUP_WAVE_OFFLINE)) {
@@ -480,6 +490,7 @@ public final class PlayerService extends Service {
                             new YandexMusicApi.DownloadControl() {
                                 @Override public boolean isAborted() { return batchCancelRequested; }
                                 @Override public void onProgress(int percent) {}
+                                @Override public boolean shouldYield() { return isPreparing; }
                             });
                     if (saved) {
                         store.registerDownloaded(t, dest, TrackStore.GROUP_WAVE_OFFLINE);
