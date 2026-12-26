@@ -50,6 +50,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send_file(os.path.join(ROOT, "docs", "index.html"), "text/html; charset=utf-8")
         elif path == "/site/icon.png":
             self._send_file(os.path.join(ROOT, "docs", "icon.png"), "image/png")
+        elif path == "/site/install.ps1":
+            self._send_file(os.path.join(ROOT, "docs", "install.ps1"), "text/plain; charset=utf-8")
+        elif path == "/site/install.sh":
+            self._send_file(os.path.join(ROOT, "docs", "install.sh"), "text/x-shellscript; charset=utf-8")
+        elif path == "/site/iphone-install.py":
+            self._send_file(os.path.join(ROOT, "docs", "iphone-install.py"), "text/x-python; charset=utf-8")
         elif path in ("/", "/health"):
             body = b"W-music dev server OK\n"
             self.send_response(200)

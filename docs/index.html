@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="referrer" content="no-referrer"/>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'"/>
-<title>W-music — офлайн Яндекс Музыка и плеер для Huawei Watch 3 / 4 и Wear OS</title>
+<title>W-music — офлайн Яндекс Музыка и MP3-плеер для Huawei Watch 3 / 4 и Wear OS</title>
 <link rel="icon" type="image/png" href="icon.png"/>
 <link rel="apple-touch-icon" href="icon.png"/>
-<meta name="description" content="Лёгкий офлайн-клиент Яндекс Музыки и локальный MP3-плеер для умных часов Huawei Watch 3 / 4 (HarmonyOS) и Wear OS. Вход по QR через Яндекс Go/Музыку, скачивание плейлистов и Моей волны в дорогу, загрузка своих MP3 с iPhone, Android и ПК."/>
+<meta name="description" content="Лёгкий офлайн-клиент Яндекс Музыки и локальный MP3-плеер для умных часов Huawei Watch 3 / 4 (HarmonyOS) и Wear OS. Установка в 1 команду с Windows, macOS, Linux, iPhone и Android без Bugjaeger."/>
 <meta property="og:type" content="website"/>
 <meta property="og:locale" content="ru_RU"/>
-<meta property="og:title" content="W-music — удобная музыка для умных часов"/>
-<meta property="og:description" content="Настоящий часовой интерфейс под круглый AMOLED 466×466, вход по QR без пароля, скачивание плейлистов и Моей волны в память часов, передача своих MP3 с любого устройства."/>
+<meta property="og:title" content="W-music — удобная музыка на умных часах"/>
+<meta property="og:description" content="Настоящий часовой интерфейс под круглый AMOLED 466×466, вход по QR без пароля, скачивание плейлистов и Моей волны в дорогу, передача своих MP3 с iPhone, Android и ПК."/>
 <meta property="og:image" content="icon.png"/>
 <style>
   :root{
@@ -41,11 +41,13 @@
     line-height:1.6;
     -webkit-font-smoothing:antialiased;
   }
-  a{color:var(--accent);text-decoration:none}
+  a{color:var(--blue);text-decoration:none}
   a:hover{text-decoration:underline}
+  .nw{white-space:nowrap}
   .wrap{max-width:1020px;margin:0 auto;padding:24px 18px 72px}
   .nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:40px;flex-wrap:wrap}
   .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:19px;color:var(--text)}
+  .brand:hover{text-decoration:none}
   .brand img{width:40px;height:40px;border-radius:50%}
   .nav-links{display:flex;gap:18px;font-size:14px;color:var(--muted)}
   .nav-links a{color:var(--muted)}
@@ -56,17 +58,18 @@
   h1{font-size:clamp(30px,5vw,46px);line-height:1.12;margin:0 0 16px;letter-spacing:-.02em}
   .lead{font-size:17px;color:var(--muted);margin:0 0 24px}
   .cta{display:flex;gap:12px;flex-wrap:wrap}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 22px;border-radius:14px;font-weight:700;font-size:15px;cursor:pointer;border:none;transition:.15s}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 20px;border-radius:14px;font-weight:700;font-size:14px;cursor:pointer;border:none;transition:.15s;text-decoration:none}
+  .btn:hover{text-decoration:none;filter:brightness(1.06)}
   .btn-primary{background:var(--accent);color:#06120c}
-  .btn-primary:hover{filter:brightness(1.06);text-decoration:none}
   .btn-ghost{background:var(--card);color:var(--text);border:1px solid var(--line)}
-  .btn-ghost:hover{border-color:#2ee58c66;text-decoration:none}
+  .btn-apple{background:#1b2434;color:#fff;border:1px solid #2f3e57}
+  .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px}
   .watch-mock{
     width:270px;height:270px;margin:0 auto;border-radius:50%;
     background:radial-gradient(circle at 50% 45%,#0c1218,#000);
     border:6px solid #1e2633;
     box-shadow:0 0 0 3px #2ee58c, 0 24px 60px rgba(0,0,0,.65);
-    display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;position:relative;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;
   }
   .watch-mock .st{font-size:11px;color:var(--accent);font-weight:700;margin-bottom:4px}
   .watch-mock .tr{font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
@@ -80,13 +83,19 @@
   .card h3{margin:0 0 8px;font-size:17px}
   .card p{margin:0;color:var(--muted);font-size:14px}
   h2{font-size:26px;margin:0 0 18px;letter-spacing:-.01em}
+  .prep{background:var(--card2);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin-bottom:20px}
+  .prep h3{margin:0 0 10px;font-size:16px;color:var(--accent)}
+  .steps{margin:0;padding-left:20px}
+  .steps li{margin-bottom:10px;font-size:14px;color:#d6e0ec}
+  .steps li strong{color:var(--text)}
+  .warn-box{background:#231b0e;border:1px solid #ffb43344;color:#ffd27a;border-radius:12px;padding:11px 14px;font-size:13px;margin:12px 0}
   .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
-  .tab{background:var(--card);color:var(--muted);border:1px solid var(--line);padding:9px 16px;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer}
+  .tab{background:var(--card);color:var(--muted);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer}
   .tab.active{background:var(--accent-dim);color:var(--accent);border-color:#2ee58c66}
   .panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
   .panel.active{display:block}
-  pre{background:#06090e;border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:13px;color:#dffbe9;position:relative}
-  .copy-btn{margin-top:8px;background:var(--accent-dim);color:var(--accent);border:1px solid #2ee58c55;border-radius:10px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer}
+  pre{background:#06090e;border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:13px;color:#dffbe9;margin:10px 0 8px}
+  .copy-btn{background:var(--accent-dim);color:var(--accent);border:1px solid #2ee58c55;border-radius:10px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer}
   table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:44px}
   th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}
   th{color:var(--muted);font-weight:600;background:var(--card2)}
@@ -94,7 +103,7 @@
   .faq details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-bottom:10px}
   .faq summary{font-weight:700;cursor:pointer}
   .faq p{color:var(--muted);font-size:14px;margin:10px 0 0}
-  footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  footer{margin-top:52px;padding-top:22px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;text-align:center;line-height:1.7}
 </style>
 </head>
 <body>
@@ -112,15 +121,15 @@
 
   <section class="hero">
     <div>
-      <div class="badge">v1.0.0 • ~130 КБ • Без Google-сервисов</div>
+      <div class="badge">v1.0.0 • 141 КБ • Без Google-сервисов</div>
       <h1>Удобная музыка на запястье — даже без телефона и сети</h1>
       <p class="lead">
-        Лёгкий автономный клиент Яндекс Музыки и локальный MP3-плеер для <b>Huawei Watch 3 / 4</b> и <b>Wear OS</b>.
+        Лёгкий автономный клиент Яндекс Музыки и локальный MP3-плеер для <b><span class="nw">Huawei&nbsp;Watch&nbsp;3 / 4</span></b> и <b><span class="nw">Wear&nbsp;OS</span></b>.
         Вход по QR-коду в 1 тап, скачивание плейлистов и «Моей волны» в дорогу, передача своих MP3 с iPhone, Android и ПК.
       </p>
       <div class="cta">
-        <a class="btn btn-primary" href="#install">Установить на часы</a>
-        <a class="btn btn-ghost" href="#features">Что умеет</a>
+        <a class="btn btn-primary" href="#install">Установить за 2 минуты</a>
+        <a class="btn btn-ghost" href="https://github.com/ortailss/w-music/releases/latest" target="_blank" rel="noopener">Скачать W-music.apk ↗</a>
       </div>
     </div>
     <div class="watch-mock" aria-label="Интерфейс W-music">
@@ -141,7 +150,7 @@
     <div class="grid">
       <div class="card">
         <h3>📥 Offline-first и память под контролем</h3>
-        <p>Скачанные плейлисты, «Мне нравится» и «Волна в дорогу» на главном экране. Скачивание идёт в фоне при погашенном экране, кэш и отдельные плейлисты чистятся в 1 тап.</p>
+        <p>Скачанные плейлисты, «Мне нравится» и «Волна в дорогу» на главном экране. Скачивание идёт в фоне при погашенном экране, кэш и отдельные плейлисты удаляются в 1 тап.</p>
       </div>
       <div class="card">
         <h3>🔐 Вход по QR через Яндекс Паспорт</h3>
@@ -149,53 +158,114 @@
       </div>
       <div class="card">
         <h3>🌊 «Моя волна» + колесо «В дорогу»</h3>
-        <p>Бесконечный поток с переключением настроения (Обычная, Бег/Бодрое, Спокойное, Весёлое, Грустное) и вертикальным выбором, сколько треков (5–100) скачать на пробежку.</p>
+        <p>Бесконечный поток с переключением настроения (Обычная, Бег/Бодрое, Весёлое, Спокойное, Грустное) и прокруткой числа треков (5–100) для скачивания на пробежку.</p>
       </div>
       <div class="card">
         <h3>📲 Свои MP3 с iPhone, Android и ПК</h3>
-        <p>Встроенный защищённый Wi-Fi загрузчик по QR с одноразовым токеном. Перекидывайте MP3, M4A, WAV, OGG и FLAC из любого браузера без установки компаньона.</p>
+        <p>Встроенный защищённый Wi-Fi загрузчик по QR с одноразовым токеном. Перекидывайте MP3, M4A, AAC, WAV, OGG и FLAC из любого браузера без установки компаньона.</p>
       </div>
       <div class="card">
         <h3>🎧 Фон, виджет и кнопки наушников</h3>
-        <p>Нативный <code>MediaSession</code> + <code>MediaButtonReceiver</code>: музыка играет часами при выключенном экране, виджет часов и кнопки Bluetooth-гарнитуры управляют плеером даже после паузы.</p>
+        <p>Нативный <code>MediaSession</code> + <code>MediaButtonReceiver</code>: музыка играет часами при погашенном экране, виджет часов и кнопки Bluetooth-гарнитуры будят плеер даже после долгой паузы.</p>
       </div>
       <div class="card">
-        <h3>⚡ Race-to-Idle кэш и вес ~130 КБ</h3>
-        <p>Чистый Android без GMS и тяжёлых фреймворков. Онлайн-треки быстро кэшируются с предзагрузкой 2 следующих — Wi-Fi сразу засыпает, а Bluetooth-наушники не отваливаются.</p>
+        <h3>⚡ Race-to-Idle кэш и вес 141 КБ</h3>
+        <p>Чистый Android без GMS и тяжёлых библиотек. Онлайн-треки быстро кэшируются с предзагрузкой 2 следующих — Wi-Fi сразу засыпает, а Bluetooth-наушники не отваливаются.</p>
       </div>
     </div>
   </section>
 
   <section id="install" style="margin-bottom:52px">
-    <h2>Установка за 2 минуты (без Bugjaeger)</h2>
-    <p style="color:var(--muted);margin-top:-8px;margin-bottom:16px">
-      Сначала на часах включите <b>Отладку по Wi-Fi</b>: <i>Настройки → Сведения → 7 раз по Версии ПО → Для разработчиков → Отладка по HDC и Отладка по Wi-Fi</i>. После установки отладку лучше выключить ради батареи.
-    </p>
+    <h2>Пошаговая установка за 2 минуты</h2>
+
+    <div class="prep">
+      <h3>Шаг 1. Подготовьте часы (один раз)</h3>
+      <ol class="steps">
+        <li>Подключите часы к <strong>тому же Wi-Fi</strong>, к которому подключён ваш ПК или смартфон (либо раздайте точку доступа с телефона и подключите часы к ней).</li>
+        <li>На часах откройте <strong>Настройки → Сведения</strong> и нажмите <strong>7 раз по пункту «Версия ПО»</strong>, пока не появится «Вы стали разработчиком».</li>
+        <li>Вернитесь в <strong>Настройки → Система и обновления → Для разработчиков</strong> и включите:
+          <strong>«Отладка по HDC»</strong> и <strong>«Отладка по Wi-Fi»</strong> (на Wear OS: <em>Отладка по ADB</em> и <em>Отладка по Wi-Fi</em>).</li>
+        <li><strong>Не гасите экран часов</strong> во время установки (и временно выключите <strong>VPN</strong> на телефоне или ПК, иначе часы не найдутся в локальной сети).</li>
+      </ol>
+    </div>
 
     <div class="tabs">
-      <button class="tab active" onclick="showTab('ios',this)">iPhone (a-Shell)</button>
-      <button class="tab" onclick="showTab('desktop',this)">Windows / macOS / Linux</button>
-      <button class="tab" onclick="showTab('android',this)">Android (Termux / ADB)</button>
+      <button class="tab" data-tab="win" onclick="showTab('win',this)">Windows (1 команда)</button>
+      <button class="tab" data-tab="mac" onclick="showTab('mac',this)">macOS / Linux (1 команда)</button>
+      <button class="tab active" data-tab="ios" onclick="showTab('ios',this)">iPhone (a-Shell)</button>
+      <button class="tab" data-tab="android" onclick="showTab('android',this)">Android</button>
     </div>
 
+    <!-- WINDOWS -->
+    <div id="tab-win" class="panel">
+      <ol class="steps">
+        <li><strong>Ничего доустанавливать не нужно</strong> (ни Python, ни Android SDK, ни Bugjaeger).</li>
+        <li>Нажмите <strong>Win + X</strong> и выберите <strong>Терминал</strong> или <strong>Windows PowerShell</strong>.</li>
+        <li>Вставьте эту строчку и нажмите <strong>Enter</strong>:
+          <pre id="cmd-win">irm https://ortailss.github.io/w-music/install.ps1 | iex</pre>
+          <button class="copy-btn" onclick="copyText('cmd-win',this)">Скопировать команду</button>
+        </li>
+        <li>Скрипт <strong>сам найдёт часы в Wi-Fi</strong>, временно скачает официальный ADB от Google, установит <code>W-music.apk</code>, выдаст права на фон, запустит приложение и удалит временные файлы.</li>
+        <li>Когда на экране часов появится запрос отладки — нажмите <strong>«Всегда разрешать» → ОК</strong>.</li>
+      </ol>
+    </div>
+
+    <!-- MACOS / LINUX -->
+    <div id="tab-mac" class="panel">
+      <ol class="steps">
+        <li><strong>Ничего доустанавливать не нужно</strong> — работает прямо в стандартном Терминале macOS и Linux.</li>
+        <li>Откройте <strong>Терминал</strong> (на macOS: <code>Cmd + Пробел</code> → <code>Terminal</code>).</li>
+        <li>Вставьте эту строчку и нажмите <strong>Enter</strong>:
+          <pre id="cmd-mac">curl -fsSL https://ortailss.github.io/w-music/install.sh | sh</pre>
+          <button class="copy-btn" onclick="copyText('cmd-mac',this)">Скопировать команду</button>
+        </li>
+        <li>Скрипт сам найдёт часы в Wi-Fi, обойдёт ограничения установщика Huawei, настроит фоновую работу и запустит <strong>W-music</strong>. Подтвердите отладку на экране часов (<strong>«Всегда разрешать» → ОК</strong>).</li>
+      </ol>
+    </div>
+
+    <!-- IPHONE -->
     <div id="tab-ios" class="panel active">
-      <p style="margin-top:0">Установите бесплатный <b>a-Shell mini</b> из App Store, выключите VPN, подключите iPhone и часы к одному Wi-Fi и вставьте команду:</p>
-      <pre id="cmd-ios">python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"</pre>
-      <button class="copy-btn" onclick="copyText('cmd-ios',this)">Скопировать команду</button>
-      <p style="color:var(--muted);font-size:13px;margin-bottom:0">Скрипт сам найдёт часы в Wi-Fi, обойдёт ограничения установщика Huawei, выдаст права на фоновую работу и запустит W-music.</p>
+      <ol class="steps">
+        <li>Установите бесплатное приложение <strong>a-Shell</strong> (или облегчённый <strong>a-Shell mini</strong>) из App Store:
+          <div class="btn-row">
+            <a class="btn btn-apple" href="https://apps.apple.com/ru/app/a-shell-mini/id1543537943" target="_blank" rel="noopener"> Скачать a-Shell mini (App Store) ↗</a>
+            <a class="btn btn-apple" href="https://apps.apple.com/ru/app/a-shell/id1473805438" target="_blank" rel="noopener"> Скачать a-Shell (App Store) ↗</a>
+          </div>
+        </li>
+        <li>Временно <strong>выключите VPN</strong> на iPhone. При первом запуске разрешите a-Shell доступ к <strong>«Локальной сети»</strong> (если отказали — включите в <em>Настройки iPhone → Приложения → a-Shell → Локальная сеть</em>).</li>
+        <li>Вставьте команду в a-Shell и нажмите <strong>Return</strong>:
+          <pre id="cmd-ios">python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"</pre>
+          <button class="copy-btn" onclick="copyText('cmd-ios',this)">Скопировать команду</button>
+        </li>
+        <li>Скрипт сам найдёт часы в Wi-Fi, передаст и установит <strong>W-music</strong>. Когда на часах выскочит запрос отладки — нажмите <strong>«Всегда разрешать» → ОК</strong>.</li>
+      </ol>
     </div>
 
-    <div id="tab-desktop" class="panel">
-      <p style="margin-top:0">Если на компьютере установлен <b>Python 3</b> — запустите тот же универсальный установщик (без установки Android SDK и ADB!):</p>
-      <pre id="cmd-desk">python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"</pre>
-      <button class="copy-btn" onclick="copyText('cmd-desk',this)">Скопировать команду</button>
-      <p style="color:var(--muted);font-size:13px;margin-bottom:0">Или установите <code>W-music.apk</code> вручную через <code>adb install -r W-music.apk</code> + <code>adb shell dumpsys deviceidle whitelist +ru.wmusic.watch</code>.</p>
-    </div>
-
+    <!-- ANDROID -->
     <div id="tab-android" class="panel">
-      <p style="margin-top:0">В <b>Termux</b> (или любом Python 3 на Android) выполните ту же команду, либо поставьте <code>W-music.apk</code> через <b>Bugjaeger / Wear Installer</b>:</p>
-      <pre id="cmd-and">python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"</pre>
-      <button class="copy-btn" onclick="copyText('cmd-and',this)">Скопировать команду</button>
+      <ol class="steps">
+        <li><strong>Способ А — автоматически в 1 команду через Termux:</strong> установите <a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener">Termux (F-Droid) ↗</a>, установите Python (<code>pkg install python</code>) и запустите:
+          <pre id="cmd-and">python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"</pre>
+          <button class="copy-btn" onclick="copyText('cmd-and',this)">Скопировать команду</button>
+        </li>
+        <li><strong>Способ Б — вручную через Bugjaeger / Wear Installer:</strong>
+          <div class="btn-row">
+            <a class="btn btn-primary" href="https://github.com/ortailss/w-music/releases/latest/download/W-music.apk" target="_blank" rel="noopener">⬇ Скачать W-music.apk ↗</a>
+            <a class="btn btn-ghost" href="https://play.google.com/store/apps/details?id=eu.sisik.hackendebug" target="_blank" rel="noopener">Bugjaeger (Google Play) ↗</a>
+            <a class="btn btn-ghost" href="https://www.rustore.ru/catalog/search?query=WearPlay" target="_blank" rel="noopener">WearPlay (RuStore) ↗</a>
+          </div>
+          Подключитесь по IP часов (порт <code>5555</code>), установите <code>W-music.apk</code> и выполните в ADB-консоли <code>dumpsys deviceidle whitelist +ru.wmusic.watch</code> для стабильной работы в фоне.
+        </li>
+      </ol>
+    </div>
+
+    <div class="prep" style="margin-top:20px">
+      <h3>Шаг 3. После установки (важно для батареи!)</h3>
+      <ol class="steps">
+        <li><strong>Выключите «Отладку по Wi-Fi»</strong> в <em>Настройки → Для разработчиков</em> на часах — пока она включена, Wi-Fi-чип часов не засыпает и быстро сажает батарею.</li>
+        <li>Откройте <strong>W-music</strong> на часах → <strong>«🔐 Войти по QR»</strong> → наведите камеру смартфона на экран часов → откроется Яндекс Go / Музыка → нажмите <strong>«Подтвердить»</strong>.</li>
+        <li>Скачайте любимый плейлист или <strong>«Волну в дорогу»</strong> — и можно идти на пробежку или прогулку с Bluetooth-наушниками без телефона!</li>
+      </ol>
     </div>
   </section>
 
@@ -217,12 +287,12 @@
     <h2>Безопасность и приватность</h2>
     <div class="grid">
       <div class="card">
-        <h3>🔒 Строгий HTTPS и без сторонних серверов</h3>
-        <p>Все запросы авторизации и музыки идут напрямую на официальные домены Яндекса по HTTPS (<code>network_security_config</code> запрещает незашифрованный трафик в интернет). Автовыгрузка диагностических логов выключена по умолчанию.</p>
+        <h3>🔒 Строгий HTTPS без сторонних серверов</h3>
+        <p>Все запросы авторизации и музыки идут напрямую на официальные серверы Яндекса по HTTPS (<code>network_security_config</code> запрещает незашифрованный трафик в интернет). Автовыгрузка диагностических логов выключена по умолчанию.</p>
       </div>
       <div class="card">
         <h3>🛡 Защищённая передача своих MP3</h3>
-        <p>Встроенный Wi-Fi загрузчик работает только пока открыт экран загрузки, принимает соединения только из локальной сети, требует случайный одноразовый токен из QR, проверяет расширение и размер файла (до 50 МБ) и блокирует path traversal.</p>
+        <p>Встроенный Wi-Fi загрузчик работает только пока открыт экран загрузки (и сам выключается через 10 минут простоя), принимает соединения только из локальной сети, требует случайный одноразовый токен из QR, проверяет расширение и размер файла (до 50 МБ) и блокирует path traversal.</p>
       </div>
       <div class="card">
         <h3>🔑 Токены только на часах</h3>
@@ -234,39 +304,55 @@
   <section id="faq" class="faq">
     <h2>Частые вопросы</h2>
     <details>
+      <summary>Установщик не находит часы в Wi-Fi — что делать?</summary>
+      <p>Три самые частые причины: <strong>1) Погас экран часов</strong> — разбудите экран перед запуском; <strong>2) Включён VPN</strong> на телефоне или ПК — временно выключите VPN; <strong>3) На iPhone запрещена «Локальная сеть»</strong> для a-Shell — включите её в <em>Настройки → Приложения → a-Shell → Локальная сеть</em>.</p>
+    </details>
+    <details>
       <summary>Работает ли W-music в режиме ультрадолгого времени работы (Ultra) на Huawei Watch 3/4?</summary>
       <p>Нет. В Ultra-режиме часы перезагружаются в маломощную LiteOS и полностью отключают Android-подсистему, поэтому любые сторонние приложения там не запускаются.</p>
     </details>
     <details>
       <summary>Нужна ли подписка Яндекс Плюс?</summary>
-      <p>Для Яндекс Музыки (полные треки 192/320 kbps, «Моя волна» и скачивание) нужна активная подписка Яндекс Плюс. Но как автономный MP3-плеер для своей музыки, загруженной по Wi-Fi с телефона/ПК, W-music работает вообще без аккаунта и подписки.</p>
+      <p>Для Яндекс Музыки (полные треки 128/192/320 kbps, «Моя волна» и скачивание) нужна активная подписка Яндекс Плюс. Как автономный MP3-плеер для своей музыки, загруженной по Wi-Fi с iPhone/Android/ПК, W-music работает вообще без аккаунта и подписки.</p>
     </details>
     <details>
-      <summary>Почему важно выключать «Отладку по Wi-Fi» после установки?</summary>
-      <p>Включённый режим Wi-Fi ADB не даёт Wi-Fi-чипу часов засыпать и сам по себе ощутимо разряжает батарею. Выключите отладку сразу после установки APK — автономность вырастет в разы.</p>
+      <summary>Как перекинуть на часы свои MP3-файлы?</summary>
+      <p>Откройте в W-music пункт <strong>«📲 Закинуть свои MP3»</strong> — на часах появится QR-код и локальный адрес. Отсканируйте QR с iPhone / Android или откройте адрес в браузере ПК (в одном Wi-Fi) и просто выберите или перетащите нужные MP3/M4A/WAV/OGG/FLAC файлы.</p>
     </details>
   </section>
 
   <footer>
-    <div>W-music — открытый некоммерческий проект для умных часов.</div>
-    <div>Не связан с Яндексом и Huawei.</div>
+    Авторизация и загрузка треков происходят напрямую с официальных серверов Яндекса по HTTPS.
+    <br/>
+    W-music — независимый проект с открытым исходным кодом, созданный энтузиастами. Проект не связан с ООО «Яндекс» (Яндекс Музыка) и Huawei; все товарные знаки принадлежат их правообладателям.
   </footer>
 </div>
 <script>
 function showTab(id, btn){
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
-  document.getElementById('tab-'+id).classList.add('active');
-  btn.classList.add('active');
+  var p=document.getElementById('tab-'+id);
+  if(p) p.classList.add('active');
+  if(btn) btn.classList.add('active');
 }
 function copyText(id, btn){
-  const txt=document.getElementById(id).textContent;
-  navigator.clipboard.writeText(txt).then(()=>{
-    const prev=btn.textContent;
+  var txt=document.getElementById(id).textContent;
+  navigator.clipboard.writeText(txt).then(function(){
+    var prev=btn.textContent;
     btn.textContent='✓ Скопировано!';
-    setTimeout(()=>btn.textContent=prev,1800);
+    setTimeout(function(){btn.textContent=prev;},1800);
   });
 }
+// Auto-select installer tab based on visitor OS
+(function(){
+  var ua=navigator.userAgent||'';
+  var tab='win';
+  if(/iPhone|iPad|iPod/i.test(ua)) tab='ios';
+  else if(/Android/i.test(ua)) tab='android';
+  else if(/Mac|Linux/i.test(ua)) tab='mac';
+  var b=document.querySelector('.tab[data-tab="'+tab+'"]');
+  if(b) showTab(tab,b);
+})();
 </script>
 </body>
 </html>
