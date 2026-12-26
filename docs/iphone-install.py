@@ -14,6 +14,7 @@ import socket
 import struct
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 DEFAULT_APK_URLS = [
@@ -309,7 +310,6 @@ def open_apk_stream(custom_url=None):
             req = urllib.request.Request(u, headers={"User-Agent": "WMusicInstaller/1.0"})
             resp = urllib.request.urlopen(req, timeout=20)
             if not custom_url:
-                import urllib.parse
                 final_host = (urllib.parse.urlparse(resp.geturl()).hostname or "").lower()
                 if final_host not in ALLOWED_PUBLIC_HOSTS:
                     resp.close()
