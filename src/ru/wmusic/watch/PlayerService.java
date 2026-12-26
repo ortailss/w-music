@@ -68,7 +68,7 @@ public final class PlayerService extends Service {
 
     private final IBinder binder = new LocalBinder();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final ExecutorService ioExec = Executors.newSingleThreadExecutor();
+    private final ExecutorService ioExec = Executors.newCachedThreadPool();
     private final ExecutorService precacheExec = Executors.newSingleThreadExecutor();
     private static final long STREAM_CACHE_MAX_BYTES = 35L * 1024 * 1024; // ~7-9 tracks LRU
     private volatile int playGeneration = 0;
@@ -349,20 +349,32 @@ public final class PlayerService extends Service {
             return;
         }
 
-        // 3) Online track: burst-download to stream_cache (Race-to-Idle: faster than Stagefright HTTP buffer
-        //    and lets 2.4GHz Wi-Fi sleep immediately so Bluetooth headphones don't drop!)
+        // 3) Online track: abortable burst-download to stream_cache with live % progress
+        //    (rapid Next taps abort stale downloads in ~50ms instead of queueing them!)
         ioExec.execute(() -> {
             try {
                 if (gen != playGeneration) return;
                 File cacheFile = store.getCacheFileForId(target.id);
-                api.downloadTrackToFile(target, cacheFile, targetKbps);
+                boolean completed = api.downloadTrackToFile(target, cacheFile, targetKbps,
+                        new YandexMusicApi.DownloadControl() {
+                            @Override public boolean isAborted() {
+                                return gen != playGeneration;
+                            }
+                            @Override public void onProgress(int percent) {
+                                if (gen == playGeneration) {
+                                    statusText = "Загрузка " + percent + "%";
+                                    notifyUi();
+                                }
+                            }
+                        });
+                if (!completed || gen != playGeneration) return;
                 store.trimStreamCache(STREAM_CACHE_MAX_BYTES);
-                if (gen != playGeneration) return;
                 mainHandler.post(() -> startMediaPlayer(target, cacheFile.getAbsolutePath(), false, true, gen));
             } catch (Throwable t) {
-                DiagLog.e("PLAYER", "online fetch failed track=" + target.id, t);
                 if (gen != playGeneration) return;
+                DiagLog.e("PLAYER", "online fetch failed track=" + target.id, t);
                 mainHandler.post(() -> {
+                    if (gen != playGeneration) return;
                     isPreparing = false;
                     releaseTransitionLock();
                     statusText = "Ошибка: " + t.getMessage();
@@ -374,27 +386,43 @@ public final class PlayerService extends Service {
 
     private void scheduleNextTrackPrecache(final int gen) {
         if (loopSingle || queue.size() <= 1) return;
-        int nextIdx = (currentIndex + 1) % queue.size();
-        final Track nextTrack = queue.get(nextIdx);
-        if (nextTrack == null || !Track.SOURCE_YANDEX.equals(nextTrack.source)) return;
-        if (store.getLocalPath(nextTrack.id) != null || store.getCachedPath(nextTrack.id) != null) return;
+        // Pre-cache up to 2 upcoming tracks so tapping Next once or twice is instant (~50ms)!
+        final List<Track> upcoming = new ArrayList<>(2);
+        int maxLookahead = Math.min(2, queue.size() - 1);
+        for (int step = 1; step <= maxLookahead; step++) {
+            Track nt = queue.get((currentIndex + step) % queue.size());
+            if (nt != null && Track.SOURCE_YANDEX.equals(nt.source)
+                    && store.getLocalPath(nt.id) == null
+                    && store.getCachedPath(nt.id) == null) {
+                upcoming.add(nt);
+            }
+        }
+        if (upcoming.isEmpty()) return;
 
-        // Wait 2.5s after playback starts so Bluetooth A2DP stabilizes, then burst-fetch next 1 track
+        // Wait 1.5s after playback starts so Bluetooth A2DP stabilizes, then pre-cache upcoming tracks
         mainHandler.postDelayed(() -> {
             if (gen != playGeneration || !isPlaying) return;
             precacheExec.execute(() -> {
-                if (gen != playGeneration) return;
-                if (store.getLocalPath(nextTrack.id) != null || store.getCachedPath(nextTrack.id) != null) return;
-                try {
-                    File dest = store.getCacheFileForId(nextTrack.id);
-                    api.downloadTrackToFile(nextTrack, dest, targetKbps);
-                    store.trimStreamCache(STREAM_CACHE_MAX_BYTES);
-                    DiagLog.i("CACHE", "pre-cached next track=" + nextTrack.id);
-                } catch (Throwable t) {
-                    DiagLog.w("CACHE", "pre-cache skipped track=" + nextTrack.id + ": " + t.getMessage());
+                for (Track nextTrack : upcoming) {
+                    if (gen != playGeneration) return;
+                    if (store.getLocalPath(nextTrack.id) != null || store.getCachedPath(nextTrack.id) != null) continue;
+                    try {
+                        File dest = store.getCacheFileForId(nextTrack.id);
+                        boolean ok = api.downloadTrackToFile(nextTrack, dest, targetKbps,
+                                new YandexMusicApi.DownloadControl() {
+                                    @Override public boolean isAborted() { return gen != playGeneration; }
+                                    @Override public void onProgress(int percent) {}
+                                });
+                        if (ok) {
+                            store.trimStreamCache(STREAM_CACHE_MAX_BYTES);
+                            DiagLog.i("CACHE", "pre-cached upcoming track=" + nextTrack.id);
+                        }
+                    } catch (Throwable t) {
+                        DiagLog.w("CACHE", "pre-cache skipped track=" + nextTrack.id + ": " + t.getMessage());
+                    }
                 }
             });
-        }, 2500L);
+        }, 1500L);
     }
 
     private void startMediaPlayer(Track track, String dataSource, boolean offline, boolean fromCache, final int gen) {

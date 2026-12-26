@@ -211,31 +211,68 @@ public final class YandexMusicApi {
         return direct;
     }
 
+    public interface DownloadControl {
+        boolean isAborted();
+        void onProgress(int percent);
+    }
+
     public void downloadTrackToFile(Track track, File destFile, int targetKbps) throws Exception {
+        downloadTrackToFile(track, destFile, targetKbps, null);
+    }
+
+    public boolean downloadTrackToFile(Track track, File destFile, int targetKbps, DownloadControl ctrl) throws Exception {
+        if (ctrl != null && ctrl.isAborted()) return false;
         String directUrl = resolveDirectMp3Url(track.id, targetKbps);
-        File tmp = new File(destFile.getParentFile(), destFile.getName() + ".tmp");
+        if (ctrl != null && ctrl.isAborted()) return false;
+
+        File tmp = new File(destFile.getParentFile(), destFile.getName() + "." + System.nanoTime() + ".tmp");
         HttpURLConnection c = (HttpURLConnection) new URL(directUrl).openConnection();
-        c.setConnectTimeout(12_000);
-        c.setReadTimeout(25_000);
+        c.setConnectTimeout(10_000);
+        c.setReadTimeout(20_000);
         c.setRequestProperty("User-Agent", YM_CLIENT);
         int code = c.getResponseCode();
         if (code < 200 || code >= 300) {
             c.disconnect();
             throw new Exception("Download HTTP " + code);
         }
+        long total = c.getContentLengthLong();
+        long read = 0L;
+        int lastPct = -1;
         try (InputStream is = c.getInputStream(); FileOutputStream fos = new FileOutputStream(tmp)) {
-            byte[] buf = new byte[16384];
+            byte[] buf = new byte[32768];
             int r;
             while ((r = is.read(buf)) != -1) {
+                if (ctrl != null && ctrl.isAborted()) {
+                    try { c.disconnect(); } catch (Throwable ignored) {}
+                    tmp.delete();
+                    return false;
+                }
                 fos.write(buf, 0, r);
+                read += r;
+                if (ctrl != null && total > 0) {
+                    int pct = (int) Math.min(100L, (read * 100L) / total);
+                    if (pct >= lastPct + 12 || pct == 100) {
+                        lastPct = pct;
+                        ctrl.onProgress(pct);
+                    }
+                }
             }
+        } catch (Throwable t) {
+            tmp.delete();
+            throw t;
         } finally {
             c.disconnect();
         }
+        if (ctrl != null && ctrl.isAborted()) {
+            tmp.delete();
+            return false;
+        }
         if (!tmp.renameTo(destFile)) {
+            tmp.delete();
             throw new Exception("Rename failed for " + destFile.getName());
         }
         DiagLog.i("DL", "downloaded track=" + track.id + " bytes=" + destFile.length());
+        return true;
     }
 
     private List<Track> fetchTracksByIds(List<String> ids, String playlistTitle) throws Exception {
