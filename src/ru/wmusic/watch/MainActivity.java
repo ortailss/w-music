@@ -94,9 +94,10 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private String selectedWaveMoodSeed = null;
     private String selectedWaveMoodLabel = "Обычная";
 
-    // Local Wi-Fi music upload server
+    // Local Wi-Fi companion server
     private LocalUploadServer uploadServer;
     private TextView uploadStatusView;
+    private String wifiCompanionMode = "upload"; // upload / subsonic / soundcloud
 
     // QR polling state
     private volatile boolean qrCancelled = false;
@@ -390,19 +391,28 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                 col.addView(makePill("🎵 " + L10n.t("playlists"), subsonic.getUsername() + " • Navidrome", C_CARD, C_TEXT, v -> openPlaylists()));
                 col.addView(makePill(L10n.t("random_mix"), "Subsonic / Navidrome", C_CARD, C_YELLOW, v -> launchSubsonicRandom()));
             } else {
-                col.addView(makePill("🌐 Navidrome / Subsonic", L10n.t("connect_via_qr"), 0xFF2B240D, C_YELLOW, v -> navigateTo(Screen.WIFI_UPLOAD)));
+                col.addView(makePill("🌐 Navidrome / Subsonic", L10n.t("connect_via_qr"), 0xFF2B240D, C_YELLOW, v -> {
+                    wifiCompanionMode = "subsonic";
+                    navigateTo(Screen.WIFI_UPLOAD);
+                }));
             }
         } else if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) {
             if (soundCloud.isConfigured()) {
                 col.addView(makePill("☁ " + L10n.t("playlists"), soundCloud.getUsername() + " • SoundCloud", C_CARD, C_TEXT, v -> openPlaylists()));
             } else {
-                col.addView(makePill("☁ SoundCloud", L10n.t("connect_via_qr"), 0xFF2B240D, C_YELLOW, v -> navigateTo(Screen.WIFI_UPLOAD)));
+                col.addView(makePill("☁ SoundCloud", L10n.t("connect_via_qr"), 0xFF2B240D, C_YELLOW, v -> {
+                    wifiCompanionMode = "soundcloud";
+                    navigateTo(Screen.WIFI_UPLOAD);
+                }));
             }
         }
 
         // 3) Upload own MP3 / Wi-Fi Companion
         col.addView(makePill("📲 " + L10n.t("upload_mp3"), L10n.t("upload_mp3_sub"),
-                C_CARD, C_TEXT, v -> navigateTo(Screen.WIFI_UPLOAD)));
+                C_CARD, C_TEXT, v -> {
+                    wifiCompanionMode = "upload";
+                    navigateTo(Screen.WIFI_UPLOAD);
+                }));
 
         // 4) Switch music service
         col.addView(makePill("⇄ " + L10n.t("services"), activeServiceLabel(),
@@ -884,7 +894,9 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         col.setPadding(dp(18), dp(16), dp(18), dp(40));
         sv.addView(col);
 
-        col.addView(makeHeader("Загрузка по Wi-Fi"));
+        String hdrText = "subsonic".equals(wifiCompanionMode) ? "Navidrome QR"
+                : ("soundcloud".equals(wifiCompanionMode) ? "SoundCloud QR" : L10n.t("wifi_upload_hdr"));
+        col.addView(makeHeader(hdrText));
 
         int qrPx = dp(126);
         final ImageView qrImg = new ImageView(this);
@@ -909,13 +921,14 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         root.addView(sv);
         enableCrownScroll(sv);
 
+        final String mode = wifiCompanionMode;
         netExec.execute(() -> {
             try {
-                LocalUploadServer srv = new LocalUploadServer(store, subsonic, soundCloud, lastAction -> ui.post(() -> {
+                LocalUploadServer srv = new LocalUploadServer(this, store, subsonic, soundCloud, lastAction -> ui.post(() -> {
                     if (uploadStatusView != null) uploadStatusView.setText(lastAction);
                     toast(lastAction);
                 }));
-                String url = srv.start();
+                String url = srv.start(mode);
                 uploadServer = srv;
                 Bitmap bmp = QrEncoder.renderBitmap(url, 320);
                 ui.post(() -> {
@@ -1480,7 +1493,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.1.0"));
+        col.addView(makeMutedNote("W-music v1.1.1"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);

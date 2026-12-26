@@ -1,5 +1,9 @@
 package ru.wmusic.watch;
 
+import android.content.Context;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -41,6 +45,7 @@ public final class LocalUploadServer {
         void onFilesChanged(String lastAction);
     }
 
+    private final Context ctx;
     private final TrackStore store;
     private final SubsonicApi subsonic;
     private final SoundCloudApi soundCloud;
@@ -52,22 +57,25 @@ public final class LocalUploadServer {
     private volatile long lastActivityMs = 0L;
     private String sessionToken = "";
     private String accessUrl = "";
+    private String boundIp = "";
     private int port = 8090;
     private static final long IDLE_TIMEOUT_MS = 10L * 60_000L; // Auto-stop after 10 min idle
 
-    public LocalUploadServer(TrackStore store, SubsonicApi subsonic, SoundCloudApi soundCloud, Listener listener) {
+    public LocalUploadServer(Context ctx, TrackStore store, SubsonicApi subsonic, SoundCloudApi soundCloud, Listener listener) {
+        this.ctx = ctx.getApplicationContext();
         this.store = store;
         this.subsonic = subsonic;
         this.soundCloud = soundCloud;
         this.listener = listener;
     }
 
-    public synchronized String start() throws IOException {
+    public synchronized String start(String section) throws IOException {
         if (running) return accessUrl;
-        String ip = findPrivateIpv4();
+        String ip = findWifiIpv4(ctx);
         if (ip == null) {
             throw new IOException("Подключите часы к Wi-Fi");
         }
+        boundIp = ip;
         sessionToken = randomToken(8);
         try {
             serverSocket = new ServerSocket(8090);
@@ -75,7 +83,8 @@ public final class LocalUploadServer {
             serverSocket = new ServerSocket(0);
         }
         port = serverSocket.getLocalPort();
-        accessUrl = "http://" + ip + ":" + port + "/?t=" + sessionToken;
+        String tabParam = (section != null && !section.isEmpty()) ? ("&tab=" + section) : "";
+        accessUrl = "http://" + ip + ":" + port + "/?t=" + sessionToken + tabParam;
         running = true;
         lastActivityMs = System.currentTimeMillis();
         serverSocket.setSoTimeout(30_000); // Wake every 30s to check 10-min idle auto-stop
@@ -83,7 +92,7 @@ public final class LocalUploadServer {
         acceptThread = new Thread(this::acceptLoop, "WMusicUploadAccept");
         acceptThread.setDaemon(true);
         acceptThread.start();
-        DiagLog.i("UPLOAD_SRV", "started port=" + port + " ip=" + ip);
+        DiagLog.i("UPLOAD_SRV", "started port=" + port + " ip=" + ip + " tab=" + section);
         return accessUrl;
     }
 
@@ -105,8 +114,7 @@ public final class LocalUploadServer {
     }
 
     public String getShortDisplayUrl() {
-        String ip = findPrivateIpv4();
-        return (ip != null ? ip : "?") + ":" + port;
+        return (boundIp != null && !boundIp.isEmpty() ? boundIp : "?") + ":" + port;
     }
 
     private void acceptLoop() {
@@ -129,7 +137,8 @@ public final class LocalUploadServer {
                 }
                 lastActivityMs = System.currentTimeMillis();
                 InetAddress remote = s.getInetAddress();
-                if (remote == null || !(remote.isSiteLocalAddress() || remote.isLoopbackAddress() || isCgnat(remote))) {
+                if (remote == null || !isAllowedLocalClient(remote)) {
+                    DiagLog.w("UPLOAD_SRV", "rejected client=" + (remote != null ? remote.getHostAddress() : "null"));
                     s.close();
                     continue;
                 }
@@ -186,7 +195,8 @@ public final class LocalUploadServer {
             }
 
             if ("GET".equals(method) && "/".equals(path)) {
-                sendText(out, 200, "OK", "text/html; charset=utf-8", buildWebUiHtml(sessionToken));
+                String activeTab = query.get("tab");
+                sendText(out, 200, "OK", "text/html; charset=utf-8", buildWebUiHtml(sessionToken, activeTab));
             } else if ("GET".equals(method) && "/api/list".equals(path)) {
                 JSONArray arr = new JSONArray();
                 for (File f : store.getLocalAudioFiles()) {
@@ -316,27 +326,68 @@ public final class LocalUploadServer {
         return sb.toString();
     }
 
-    private static boolean isCgnat(InetAddress addr) {
+    private static boolean isAllowedLocalClient(InetAddress addr) {
+        if (addr.isSiteLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress()) return true;
         byte[] b = addr.getAddress();
-        return b != null && b.length == 4 && (b[0] & 0xFF) == 100 && ((b[1] & 0xC0) == 64);
+        if (b == null) return false;
+        // Handle IPv4 and IPv6-mapped IPv4 (::ffff:192.168.x.x)
+        int offset = (b.length == 16 && b[10] == (byte) 0xFF && b[11] == (byte) 0xFF) ? 12 : 0;
+        if (b.length - offset == 4) {
+            int b0 = b[offset] & 0xFF;
+            int b1 = b[offset + 1] & 0xFF;
+            if (b0 == 10 || b0 == 127) return true;
+            if (b0 == 192 && b1 == 168) return true;
+            if (b0 == 172 && b1 >= 16 && b1 <= 31) return true;
+            if (b0 == 100 && (b1 & 0xC0) == 64) return true; // CGNAT / Tailscale
+        }
+        return false;
     }
 
-    public static String findPrivateIpv4() {
+    /**
+     * Resolves the watch's REAL Wi-Fi IPv4 (wlan0), avoiding Huawei's internal BT-PAN / bridge interfaces (192.168.167.x).
+     */
+    public static String findWifiIpv4(Context ctx) {
+        // 1) Primary: Android WifiManager connection IP (always wlan0!)
+        try {
+            WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null) {
+                WifiInfo wi = wm.getConnectionInfo();
+                if (wi != null) {
+                    int ipInt = wi.getIpAddress();
+                    if (ipInt != 0) {
+                        String ip = (ipInt & 0xFF) + "." + ((ipInt >>> 8) & 0xFF) + "."
+                                + ((ipInt >>> 16) & 0xFF) + "." + ((ipInt >>> 24) & 0xFF);
+                        if (!ip.startsWith("0.") && !ip.startsWith("127.")) {
+                            return ip;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        // 2) Fallback: scan NetworkInterfaces, strictly preferring wlan* / wifi* over bt-pan/rndis/rmnet
+        String fallbackIp = null;
         try {
             Enumeration<NetworkInterface> nics = NetworkInterface.getNetworkInterfaces();
             while (nics != null && nics.hasMoreElements()) {
                 NetworkInterface nic = nics.nextElement();
                 if (!nic.isUp() || nic.isLoopback()) continue;
+                String name = nic.getName() == null ? "" : nic.getName().toLowerCase(Locale.US);
                 Enumeration<InetAddress> addrs = nic.getInetAddresses();
                 while (addrs.hasMoreElements()) {
                     InetAddress a = addrs.nextElement();
                     if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
-                        return a.getHostAddress();
+                        if (name.startsWith("wlan") || name.startsWith("wifi") || name.startsWith("eth")) {
+                            return a.getHostAddress();
+                        }
+                        if (fallbackIp == null && !name.contains("bt") && !name.contains("rndis") && !name.contains("rmnet")) {
+                            fallbackIp = a.getHostAddress();
+                        }
                     }
                 }
             }
         } catch (Throwable ignored) {}
-        return null;
+        return fallbackIp;
     }
 
     private static final class BoundedInputStream extends InputStream {
@@ -369,13 +420,20 @@ public final class LocalUploadServer {
         return baos.toString("UTF-8");
     }
 
-    private static String buildWebUiHtml(String token) {
+    private static String buildWebUiHtml(String token, String activeTab) {
+        String tab = (activeTab == null || activeTab.isEmpty()) ? "upload" : activeTab;
+        boolean showSub = "subsonic".equals(tab);
+        boolean showSc = "soundcloud".equals(tab);
+        String upOrder = (!showSub && !showSc) ? "order:0" : "order:3";
+        String subOrder = showSub ? "order:0;border-color:#2ee58c" : "order:1";
+        String scOrder = showSc ? "order:0;border-color:#2ee58c" : "order:2";
         return "<!doctype html><html><head><meta charset='utf-8'/>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'/>"
                 + "<title>W-music • Watch Companion</title>"
                 + "<style>"
                 + "body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:#070a0f;color:#f0f5fa;padding:18px;max-width:560px;margin:0 auto}"
-                + "h1{font-size:21px;margin:0 0 6px;color:#2ee58c}h2{font-size:16px;margin:18px 0 8px}p{color:#96a8bf;margin:0 0 12px;font-size:13px}"
+                + ".stack{display:flex;flex-direction:column}"
+                + "h1{font-size:21px;margin:0 0 12px;color:#2ee58c}h2{font-size:16px;margin:0 0 8px}p{color:#96a8bf;margin:0 0 12px;font-size:13px}"
                 + ".card{background:#111824;border:1px solid #1f2a3a;border-radius:16px;padding:16px;margin-bottom:14px}"
                 + ".drop{border:2px dashed #2ee58c66;border-radius:14px;padding:22px 12px;text-align:center;background:#0c111a;cursor:pointer}"
                 + ".drop.over{background:#102b1f;border-color:#2ee58c}"
@@ -387,24 +445,24 @@ public final class LocalUploadServer {
                 + ".name{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.meta{font-size:12px;color:#96a8bf}"
                 + ".del{background:#5c1e26;color:#ff9aa2;border:none;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px}"
                 + "</style></head><body>"
-                + "<h1>W-music • Wi-Fi Companion</h1>"
-                + "<div class='card'><h2 style='margin-top:0'>🎵 Upload MP3 / M4A / WAV / OGG / FLAC</h2>"
+                + "<h1>W-music • Wi-Fi Companion</h1><div class='stack'>"
+                + "<div class='card' style='" + upOrder + "'><h2>🎵 Upload MP3 / M4A / WAV / OGG / FLAC</h2>"
                 + "<div class='drop' id='drop'><div>Drop audio files here or tap button</div>"
                 + "<input type='file' id='pick' multiple accept='.mp3,.m4a,.aac,.wav,.ogg,.flac,audio/*' style='display:none'/>"
                 + "<button class='btn' style='margin-top:10px' onclick='document.getElementById(\"pick\").click()'>Choose files</button></div>"
                 + "<div id='status' class='st'></div><div class='bar' id='bar'><div id='fill'></div></div>"
                 + "<div id='free' class='meta' style='margin-bottom:6px'></div><div id='list'></div></div>"
-                + "<div class='card'><h2 style='margin-top:0'>🌐 Connect Navidrome / Subsonic</h2>"
+                + "<div class='card' style='" + subOrder + "'><h2>🌐 Connect Navidrome / Subsonic</h2>"
                 + "<p>Enter your OpenSubsonic / Navidrome / Airsonic server URL and credentials:</p>"
                 + "<input type='url' id='subUrl' placeholder='https://music.example.com'/>"
                 + "<input type='text' id='subUser' placeholder='Username'/>"
                 + "<input type='password' id='subPass' placeholder='Password'/>"
                 + "<button class='btn' onclick='saveSubsonic()'>Connect Navidrome</button><div id='subSt' class='st'></div></div>"
-                + "<div class='card'><h2 style='margin-top:0'>☁️ Connect SoundCloud</h2>"
+                + "<div class='card' style='" + scOrder + "'><h2>☁️ Connect SoundCloud</h2>"
                 + "<p>Paste your SoundCloud profile link or username (e.g. soundcloud.com/yourname):</p>"
                 + "<input type='text' id='scProf' placeholder='https://soundcloud.com/username'/>"
                 + "<button class='btn' onclick='saveSC()'>Connect SoundCloud</button><div id='scSt' class='st'></div></div>"
-                + "<script>"
+                + "</div><script>"
                 + "const T='" + token + "';"
                 + "const st=document.getElementById('status'),bar=document.getElementById('bar'),fill=document.getElementById('fill');"
                 + "async function refresh(){const r=await fetch('/api/list?t='+T);const j=await r.json();"
