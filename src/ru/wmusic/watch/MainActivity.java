@@ -78,6 +78,12 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private volatile boolean qrCancelled = false;
     private boolean qrDeviceMode = false;
 
+    // Watch left-to-right swipe-back gesture state
+    private float swipeDownX = 0f;
+    private float swipeDownY = 0f;
+    private boolean swipeTracking = false;
+    private boolean swipeTriggered = false;
+
     // Player live progress ticker
     private TextView playerTimeView;
     private TextView playerStatusView;
@@ -160,6 +166,42 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             bound = false;
         }
         super.onDestroy();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev != null) {
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                swipeDownX = ev.getX();
+                swipeDownY = ev.getY();
+                swipeTracking = true;
+                swipeTriggered = false;
+            } else if (act == MotionEvent.ACTION_MOVE && swipeTracking && !swipeTriggered) {
+                float dx = ev.getX() - swipeDownX;
+                float dy = Math.abs(ev.getY() - swipeDownY);
+                if (dy > dp(28) && dy > dx) {
+                    // Vertical scroll — stop tracking horizontal swipe
+                    swipeTracking = false;
+                } else if (dx > dp(46) && dx > dy * 1.6f) {
+                    swipeTriggered = true;
+                    swipeTracking = false;
+                    // Cancel child click so swipe doesn't accidentally tap a button
+                    MotionEvent cancel = MotionEvent.obtain(ev);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    onBackPressed();
+                    return true;
+                }
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                boolean consumed = swipeTriggered;
+                swipeTracking = false;
+                swipeTriggered = false;
+                if (consumed) return true;
+            }
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override
