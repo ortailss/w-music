@@ -46,6 +46,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send_file(APK_PATH, "application/vnd.android.package-archive")
         elif path == "/iphone-install.py":
             self._send_file(INSTALLER_PATH, "text/x-python; charset=utf-8")
+        elif path in ("/site", "/site/"):
+            self._send_file(os.path.join(ROOT, "docs", "index.html"), "text/html; charset=utf-8")
+        elif path == "/site/icon.png":
+            self._send_file(os.path.join(ROOT, "docs", "icon.png"), "image/png")
         elif path in ("/", "/health"):
             body = b"W-music dev server OK\n"
             self.send_response(200)

@@ -19,6 +19,7 @@ import urllib.request
 DEFAULT_APK_URLS = [
     "http://192.168.1.112:8765/W-music.apk",
     "http://100.123.8.106:8765/W-music.apk",
+    "https://github.com/ortailss/w-music/releases/latest/download/W-music.apk",
 ]
 PKG = "ru.wmusic.watch"
 MAX_APK_BYTES = 100 * 1024 * 1024

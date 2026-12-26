@@ -34,7 +34,8 @@ public final class DiagLog {
     private static final String PREFS = "wmusic_diag";
     private static final String KEY_DEVICE_ID = "device_id";
     private static final String KEY_UPLOAD_URL = "upload_url";
-    private static final long MAX_LOG_BYTES = 256 * 1024;
+    private static final String KEY_AUTO_UPLOAD = "auto_upload_enabled";
+    private static final long MAX_LOG_BYTES = 128 * 1024;
 
     // Default dev collector endpoints (LAN first, then Tailscale fallback)
     public static final String DEFAULT_LAN_URL = "http://192.168.1.112:8765/api/logs";
@@ -176,10 +177,23 @@ public final class DiagLog {
         }
     }
 
+    public static boolean isAutoUploadEnabled() {
+        if (appCtx == null) return false;
+        return appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_AUTO_UPLOAD, false);
+    }
+
+    public static void setAutoUploadEnabled(boolean enabled) {
+        if (appCtx == null) return;
+        appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_AUTO_UPLOAD, enabled).apply();
+    }
+
     public static void scheduleAutoUpload(boolean urgent) {
-        if (!isWifiConnected()) return; // Never wake radio or waste battery without Wi-Fi
+        if (!isAutoUploadEnabled()) return; // Privacy-first: OFF by default in release builds
+        if (!isWifiConnected()) return;
         long now = SystemClock.elapsedRealtime();
-        long minGap = urgent ? 60_000L : 300_000L; // Max once per 5 min (1 min if urgent)
+        long minGap = urgent ? 60_000L : 300_000L;
         if (now - lastAutoUploadMs < minGap) return;
         lastAutoUploadMs = now;
         uploadNow(null);

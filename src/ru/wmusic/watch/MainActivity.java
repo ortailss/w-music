@@ -35,18 +35,24 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * W-music Watch UI — purpose-built for round 466x466 AMOLED screens (Huawei Watch 3/4 & Wear OS).
- * Offline-first: Downloaded music & playlists at the top, Passport Magic QR login, Player & Diagnostics.
+ * W-music v1.0 Watch UI — purpose-built for round 466x466 AMOLED screens (Huawei Watch 3/4 & Wear OS).
+ * - Offline-first grouped playlists + full ForegroundService background downloads
+ * - My Wave with mood presets, infinite playback & finger-drag wheel count picker for offline Wave
+ * - Wi-Fi QR local music uploader (iPhone, Android, Windows, macOS, Linux)
+ * - Circular bezel progress arc, unified vector icons, rotary crown volume & scroll, swipe-back
  */
 public final class MainActivity extends Activity implements PlayerService.StateListener {
 
-    private enum Screen { HOME, OFFLINE, PLAYLISTS, TRACKS, PLAYER, QR_AUTH, STORAGE }
+    private enum Screen { HOME, OFFLINE, OFFLINE_GROUP, PLAYLISTS, TRACKS, WAVE, WIFI_UPLOAD, PLAYER, QR_AUTH, STORAGE }
 
     private static final int C_BG = 0xFF000000;
     private static final int C_CARD = 0xFF1A1D24;
@@ -74,9 +80,17 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private List<Track.Playlist> cachedPlaylists = new ArrayList<>();
     private List<Track> currentTrackList = new ArrayList<>();
     private String currentListTitle = "";
+    private TrackStore.OfflineGroup currentOfflineGroup = null;
     private int targetKbps = 192; // 128 / 192 / 320
-    private volatile boolean downloading = false;
-    private volatile String downloadProgressText = "";
+
+    // Wave offline count wheel state (5..100, step 5)
+    private int waveOfflineCount = 20;
+    private String selectedWaveMoodSeed = null;
+    private String selectedWaveMoodLabel = "Обычная";
+
+    // Local Wi-Fi music upload server
+    private LocalUploadServer uploadServer;
+    private TextView uploadStatusView;
 
     // QR polling state
     private volatile boolean qrCancelled = false;
@@ -88,12 +102,13 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private boolean swipeTracking = false;
     private boolean swipeTriggered = false;
 
-    // Smooth crown volume accumulator (no screen rebuild!)
+    // Smooth crown volume accumulator & live player views (no screen rebuild!)
     private float crownVolAccum = 0f;
     private String renderedPlayerTrackId = null;
-    private final java.util.Set<String> likedTrackIds = new java.util.HashSet<>();
+    private final Set<String> likedTrackIds = Collections.synchronizedSet(new HashSet<>());
+    private boolean likesSynced = false;
 
-    // Player live progress ticker
+    private ArcProgressView playerArcView;
     private TextView playerTitleView;
     private TextView playerArtistView;
     private TextView playerStatusTimeView;
@@ -102,6 +117,11 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private VectorIconBtn playerDownloadBtn;
     private VectorIconBtn playerLikeBtn;
     private TextView playerVolView;
+    private TextView playerModeChip;
+
+    // Live download banner reference on HOME/TRACKS/WAVE so we update in-place without scrolling to top
+    private TextView liveDownloadSubView;
+
     private final Runnable playerTicker = new Runnable() {
         @Override
         public void run() {
@@ -135,7 +155,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         DiagLog.init(this);
-        DiagLog.i("UI", "MainActivity onCreate");
+        DiagLog.i("UI", "MainActivity onCreate v1.0.0");
 
         auth = new YandexAuth(this);
         api = new YandexMusicApi(auth);
@@ -145,11 +165,12 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         root.setBackgroundColor(C_BG);
         setContentView(root);
 
-        Intent svc = new Intent(this, PlayerService.class);
-        bindService(svc, svcConn, Context.BIND_AUTO_CREATE);
+        bindService(new Intent(this, PlayerService.class), svcConn, Context.BIND_AUTO_CREATE);
 
+        if (auth.isLoggedIn()) {
+            syncLikedIdsInBackground();
+        }
         render();
-        DiagLog.scheduleAutoUpload(false);
     }
 
     @Override
@@ -159,7 +180,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             ui.removeCallbacks(playerTicker);
             ui.post(playerTicker);
         }
-        // Upload diagnostic logs ONLY when user actively opens the app on Wi-Fi (max once per 5 min)
         DiagLog.scheduleAutoUpload(false);
     }
 
@@ -172,6 +192,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     @Override
     protected void onDestroy() {
         qrCancelled = true;
+        stopUploadServer();
         ui.removeCallbacks(playerTicker);
         if (bound) {
             if (player != null) player.setListener(null);
@@ -193,13 +214,11 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             } else if (act == MotionEvent.ACTION_MOVE && swipeTracking && !swipeTriggered) {
                 float dx = ev.getX() - swipeDownX;
                 float dy = Math.abs(ev.getY() - swipeDownY);
-                if (dy > dp(28) && dy > dx) {
-                    // Vertical scroll — stop tracking horizontal swipe
+                if (dy > dp(24) && dy > dx) {
                     swipeTracking = false;
                 } else if (dx > dp(46) && dx > dy * 1.6f) {
                     swipeTriggered = true;
                     swipeTracking = false;
-                    // Cancel child click so swipe doesn't accidentally tap a button
                     MotionEvent cancel = MotionEvent.obtain(ev);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
                     super.dispatchTouchEvent(cancel);
@@ -220,6 +239,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     @Override
     public void onBackPressed() {
         qrCancelled = true;
+        stopUploadServer();
         restoreNormalScreen();
         if (!backStack.isEmpty()) {
             currentScreen = backStack.remove(backStack.size() - 1);
@@ -228,14 +248,13 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             currentScreen = Screen.HOME;
             render();
         } else {
-            moveTaskToBack(true); // Keep player alive in background!
+            moveTaskToBack(true);
         }
     }
 
     @Override
     public void onPlayerStateChanged() {
         if (currentScreen == Screen.PLAYER) {
-            // Update player controls IN-PLACE without tearing down the view hierarchy or crown focus!
             Track cur = player != null ? player.getCurrentTrack() : null;
             String id = cur != null ? cur.id : "";
             if (renderedPlayerTrackId == null) {
@@ -249,6 +268,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                 }
                 updatePlayerLiveViews();
             }
+        } else if (liveDownloadSubView != null && player != null && player.isBatchDownloading()) {
+            liveDownloadSubView.setText(player.getBatchStatusText());
         } else if (currentScreen == Screen.HOME) {
             render();
         }
@@ -256,6 +277,9 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void navigateTo(Screen next) {
         qrCancelled = true;
+        if (currentScreen == Screen.WIFI_UPLOAD && next != Screen.WIFI_UPLOAD) {
+            stopUploadServer();
+        }
         restoreNormalScreen();
         if (currentScreen != next) {
             backStack.add(currentScreen);
@@ -266,16 +290,39 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void render() {
         ui.removeCallbacks(playerTicker);
+        liveDownloadSubView = null;
         root.removeAllViews();
         switch (currentScreen) {
             case HOME: renderHome(); break;
             case OFFLINE: renderOffline(); break;
+            case OFFLINE_GROUP: renderOfflineGroup(); break;
             case PLAYLISTS: renderPlaylists(); break;
             case TRACKS: renderTracks(); break;
+            case WAVE: renderWave(); break;
+            case WIFI_UPLOAD: renderWifiUpload(); break;
             case PLAYER: renderPlayer(); break;
             case QR_AUTH: renderQrAuth(); break;
             case STORAGE: renderStorage(); break;
         }
+    }
+
+    private void syncLikedIdsInBackground() {
+        if (likesSynced || !auth.isLoggedIn()) return;
+        netExec.execute(() -> {
+            try {
+                Set<String> ids = api.fetchLikedTrackIds();
+                likedTrackIds.clear();
+                likedTrackIds.addAll(ids);
+                likesSynced = true;
+                ui.post(() -> {
+                    if (currentScreen == Screen.PLAYER && player != null) {
+                        updatePlayerActionButtons(player.getCurrentTrack());
+                    }
+                });
+            } catch (Throwable t) {
+                DiagLog.w("API", "syncLikedIds skipped: " + t.getMessage());
+            }
+        });
     }
 
     // ==================== 1. HOME (OFFLINE-FIRST) ====================
@@ -285,11 +332,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         LinearLayout col = makeCol();
         sv.addView(col);
 
-        // Header
-        TextView title = makeHeader("W-music");
-        col.addView(title);
+        col.addView(makeHeader("W-music"));
 
-        // Mini Now Playing bar if active
         if (player != null && player.getCurrentTrack() != null) {
             Track cur = player.getCurrentTrack();
             String icon = player.isPlaying() ? "▶ " : "⏸ ";
@@ -298,23 +342,29 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     C_ACCENT_DARK, C_ACCENT, v -> navigateTo(Screen.PLAYER)));
         }
 
-        // Download progress banner
-        if (downloading && !downloadProgressText.isEmpty()) {
-            col.addView(makePill("⬇ Скачивание...", downloadProgressText, 0xFF1F2A38, C_YELLOW, null));
+        if (player != null && player.isBatchDownloading()) {
+            LinearLayout dlBanner = (LinearLayout) makePill("⬇ Скачивание (нажмите для отмены)",
+                    player.getBatchStatusText(), 0xFF1F2A38, C_YELLOW, v -> {
+                        if (player != null) player.cancelBatchDownload();
+                    });
+            liveDownloadSubView = (TextView) dlBanner.getChildAt(1);
+            col.addView(dlBanner);
         }
 
         // 1) OFFLINE FIRST!
-        List<Track> offline = store.getAllOfflineTracks();
+        List<TrackStore.OfflineGroup> groups = store.getOfflineGroups();
+        int totalOff = 0;
+        for (TrackStore.OfflineGroup g : groups) totalOff += g.tracks.size();
         long offMb = store.getOfflineBytes() / (1024 * 1024);
         col.addView(makePill("📥 Скачанное",
-                offline.size() + " треков • " + offMb + " МБ (без сети)",
+                totalOff + " треков • " + offMb + " МБ (без сети)",
                 C_ACCENT_DARK, C_TEXT, v -> navigateTo(Screen.OFFLINE)));
 
-        // 2) Playlists & Likes
+        // 2) Playlists & My Wave
         if (auth.isLoggedIn()) {
             String sub = auth.getLogin().isEmpty() ? "Плейлисты и Любимое" : auth.getLogin();
             col.addView(makePill("🎵 Плейлисты", sub, C_CARD, C_TEXT, v -> openPlaylists()));
-            col.addView(makePill("🌊 Моя волна", "Бесконечный поток (сеть)", C_CARD, C_YELLOW, v -> launchMyWave()));
+            col.addView(makePill("🌊 Моя волна", "Настроения + в дорогу", C_CARD, C_YELLOW, v -> navigateTo(Screen.WAVE)));
         } else {
             col.addView(makePill("🔐 Войти по QR", "Яндекс Go / Музыка (1 тап)", 0xFF2B240D, C_YELLOW, v -> {
                 qrDeviceMode = false;
@@ -322,17 +372,21 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        // 4) Storage, Test & Logs
+        // 3) Upload own MP3 from iPhone / Android / PC
+        col.addView(makePill("📲 Закинуть свои MP3", "С iPhone, Android или ПК по Wi-Fi",
+                C_CARD, C_TEXT, v -> navigateTo(Screen.WIFI_UPLOAD)));
+
+        // 4) Memory & Settings
         long freeMb = store.getFreeSpaceBytes() / (1024 * 1024);
-        col.addView(makePill("💾 Память и тест",
-                "Свободно " + freeMb + " МБ • Логи",
+        col.addView(makePill("⚙ Память и настройки",
+                "Свободно " + freeMb + " МБ",
                 C_CARD, C_MUTED, v -> navigateTo(Screen.STORAGE)));
 
         root.addView(sv);
         enableCrownScroll(sv);
     }
 
-    // ==================== 2. OFFLINE SCREEN ====================
+    // ==================== 2. OFFLINE (GROUPED BY PLAYLIST) ====================
 
     private void renderOffline() {
         ScrollView sv = makeRoundScroll();
@@ -340,31 +394,40 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         sv.addView(col);
 
         col.addView(makeHeader("Скачанное"));
-        List<Track> offline = store.getAllOfflineTracks();
+        List<TrackStore.OfflineGroup> groups = store.getOfflineGroups();
+        List<Track> all = store.getAllOfflineTracks();
 
-        if (offline.isEmpty()) {
-            col.addView(makeMutedNote("Пока пусто.\nВойдите по QR и скачайте плейлист, или запустите тест фона ниже."));
-            col.addView(makePill("🎧 Тест фона (офлайн WAV)",
-                    "Запустит цикл 20с для проверки Watch 3",
-                    C_ACCENT_DARK, C_ACCENT, v -> startBuiltInBgTest()));
+        if (all.isEmpty()) {
+            col.addView(makeMutedNote("Пока пусто.\nСкачайте плейлист, «Волну в дорогу» или закиньте свои MP3 по Wi-Fi."));
+            col.addView(makePill("📲 Закинуть свои MP3", "С iPhone / Android / ПК",
+                    C_ACCENT_DARK, C_ACCENT, v -> navigateTo(Screen.WIFI_UPLOAD)));
         } else {
-            col.addView(makePill("▶ Играть всё (" + offline.size() + ")",
-                    "Полностью без интернета",
+            col.addView(makePill("▶ Играть всё (" + all.size() + ")",
+                    "Все офлайн-треки подряд",
                     C_ACCENT_DARK, C_ACCENT, v -> {
                         if (player != null) {
-                            player.playQueue(offline, 0, false);
+                            player.setShuffleEnabled(false);
+                            player.playQueue(all, 0, false);
                             navigateTo(Screen.PLAYER);
                         }
                     }));
-            for (int i = 0; i < offline.size(); i++) {
-                final int idx = i;
-                Track t = offline.get(i);
-                col.addView(makePill(t.title, t.artist, C_CARD, C_TEXT, v -> {
-                    if (player != null) {
-                        player.playQueue(offline, idx, false);
-                        navigateTo(Screen.PLAYER);
-                    }
-                }));
+            col.addView(makeSmallBtn("🔀 Перемешать всё", C_CARD, v -> {
+                if (player != null) {
+                    player.setShuffleEnabled(true);
+                    player.playQueue(all, new java.util.Random().nextInt(all.size()), false);
+                    navigateTo(Screen.PLAYER);
+                }
+            }));
+
+            for (final TrackStore.OfflineGroup g : groups) {
+                long mb = Math.max(1L, g.totalBytes / (1024 * 1024));
+                String icon = g.isLocal ? "📁 " : (TrackStore.GROUP_WAVE_OFFLINE.equals(g.title) ? "🌊 " : "♫ ");
+                col.addView(makePill(icon + g.title,
+                        g.tracks.size() + " треков • " + mb + " МБ",
+                        C_CARD, C_TEXT, v -> {
+                            currentOfflineGroup = g;
+                            navigateTo(Screen.OFFLINE_GROUP);
+                        }));
             }
         }
         col.addView(makeSmallBtn("← Назад", C_CARD, v -> onBackPressed()));
@@ -372,26 +435,83 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         enableCrownScroll(sv);
     }
 
-    // ==================== 3. PLAYLISTS ====================
+    private void renderOfflineGroup() {
+        if (currentOfflineGroup == null) {
+            onBackPressed();
+            return;
+        }
+        // Refresh group from store in case tracks were deleted
+        TrackStore.OfflineGroup fresh = null;
+        for (TrackStore.OfflineGroup g : store.getOfflineGroups()) {
+            if (g.title.equals(currentOfflineGroup.title)) {
+                fresh = g;
+                break;
+            }
+        }
+        if (fresh == null || fresh.tracks.isEmpty()) {
+            onBackPressed();
+            return;
+        }
+        currentOfflineGroup = fresh;
+        final List<Track> tracks = fresh.tracks;
+        final String title = fresh.title;
+
+        ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        sv.addView(col);
+
+        col.addView(makeHeader(title));
+        col.addView(makePill("▶ Играть (" + tracks.size() + ")",
+                "Полностью без интернета",
+                C_ACCENT_DARK, C_ACCENT, v -> {
+                    if (player != null) {
+                        player.setShuffleEnabled(false);
+                        player.playQueue(tracks, 0, false);
+                        navigateTo(Screen.PLAYER);
+                    }
+                }));
+        col.addView(makeSmallBtn("🔀 Перемешать", C_CARD, v -> {
+            if (player != null) {
+                player.setShuffleEnabled(true);
+                player.playQueue(tracks, new java.util.Random().nextInt(tracks.size()), false);
+                navigateTo(Screen.PLAYER);
+            }
+        }));
+
+        for (int i = 0; i < tracks.size(); i++) {
+            final int idx = i;
+            Track t = tracks.get(i);
+            col.addView(makePill(t.title, t.artist, C_CARD, C_TEXT, v -> {
+                if (player != null) {
+                    player.playQueue(tracks, idx, false);
+                    navigateTo(Screen.PLAYER);
+                }
+            }));
+        }
+
+        col.addView(makeSmallBtn("🗑 Удалить плейлист из памяти", C_DANGER, v -> {
+            int n = store.deleteOfflineGroup(title);
+            toast("Удалено треков: " + n);
+            onBackPressed();
+        }));
+        col.addView(makeSmallBtn("← Назад", C_CARD, v -> onBackPressed()));
+        root.addView(sv);
+        enableCrownScroll(sv);
+    }
+
+    // ==================== 3. PLAYLISTS & TRACKS ====================
 
     private void openPlaylists() {
         navigateTo(Screen.PLAYLISTS);
-        if (cachedPlaylists.isEmpty()) {
-            reloadPlaylists();
-        }
+        if (cachedPlaylists.isEmpty()) reloadPlaylists();
     }
 
     private void reloadPlaylists() {
         netExec.execute(() -> {
             try {
-                if (auth.getUid().isEmpty()) {
-                    api.fetchAccountStatus();
-                }
-                List<Track.Playlist> pls = api.fetchPlaylists();
-                cachedPlaylists = pls;
-                ui.post(() -> {
-                    if (currentScreen == Screen.PLAYLISTS) render();
-                });
+                if (auth.getUid().isEmpty()) api.fetchAccountStatus();
+                cachedPlaylists = api.fetchPlaylists();
+                ui.post(() -> { if (currentScreen == Screen.PLAYLISTS) render(); });
             } catch (Throwable t) {
                 DiagLog.e("UI", "reloadPlaylists failed", t);
                 ui.post(() -> toast("Ошибка: " + t.getMessage()));
@@ -431,12 +551,10 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         netExec.execute(() -> {
             try {
                 List<Track> list = p.isLikes
-                        ? api.fetchLikesTracks(60)
-                        : api.fetchPlaylistTracks(p.kind, p.title, 60);
+                        ? api.fetchLikesTracks(500)
+                        : api.fetchPlaylistTracks(p.kind, p.title, 500);
                 currentTrackList = list;
-                ui.post(() -> {
-                    if (currentScreen == Screen.TRACKS) render();
-                });
+                ui.post(() -> { if (currentScreen == Screen.TRACKS) render(); });
             } catch (Throwable t) {
                 DiagLog.e("UI", "openPlaylistTracks failed", t);
                 ui.post(() -> toast("Ошибка: " + t.getMessage()));
@@ -453,9 +571,34 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         if (currentTrackList.isEmpty()) {
             col.addView(makeSpinnerRow("Загрузка треков..."));
         } else {
-            col.addView(makePill("⬇ Скачать на часы (" + Math.min(20, currentTrackList.size()) + ")",
-                    downloading ? downloadProgressText : ("MP3 " + targetKbps + " kbps"),
-                    C_ACCENT_DARK, C_ACCENT, v -> downloadTrackBatch(currentTrackList, currentListTitle, 20)));
+            boolean busy = player != null && player.isBatchDownloading();
+            if (busy) {
+                LinearLayout dlPill = (LinearLayout) makePill("✕ Отменить скачивание",
+                        player.getBatchStatusText(), C_DANGER, C_YELLOW, v -> {
+                            if (player != null) player.cancelBatchDownload();
+                        });
+                liveDownloadSubView = (TextView) dlPill.getChildAt(1);
+                col.addView(dlPill);
+            } else {
+                long estMb = Math.max(1L, (currentTrackList.size() * (targetKbps == 128 ? 3L : (targetKbps == 320 ? 7L : 4L))));
+                col.addView(makePill("⬇ Скачать весь (" + currentTrackList.size() + ")",
+                        "MP3 " + targetKbps + " kbps • ~" + estMb + " МБ (в фоне)",
+                        C_ACCENT_DARK, C_ACCENT, v -> {
+                            if (player != null) {
+                                player.startBatchDownload(currentTrackList, currentListTitle);
+                                toast("Скачивание запущено в фоне");
+                                render();
+                            }
+                        }));
+            }
+
+            col.addView(makeSmallBtn("🔀 Перемешать плейлист", C_CARD, v -> {
+                if (player != null) {
+                    player.setShuffleEnabled(true);
+                    player.playQueue(currentTrackList, new java.util.Random().nextInt(currentTrackList.size()), false);
+                    navigateTo(Screen.PLAYER);
+                }
+            }));
 
             for (int i = 0; i < currentTrackList.size(); i++) {
                 final int idx = i;
@@ -463,6 +606,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                 boolean dl = store.isDownloaded(t.id);
                 col.addView(makePill((dl ? "✓ " : "") + t.title, t.artist, C_CARD, C_TEXT, v -> {
                     if (player != null) {
+                        player.setShuffleEnabled(false);
                         player.playQueue(currentTrackList, idx, false);
                         navigateTo(Screen.PLAYER);
                     }
@@ -474,59 +618,149 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         enableCrownScroll(sv);
     }
 
-    private void downloadTrackBatch(List<Track> source, String plTitle, int maxCount) {
-        if (downloading) {
-            toast("Уже скачивается...");
-            return;
-        }
-        final List<Track> batch = new ArrayList<>(source.subList(0, Math.min(maxCount, source.size())));
-        downloading = true;
-        downloadProgressText = "0 / " + batch.size();
-        toast("Скачивание " + batch.size() + " треков...");
-        render();
+    // ==================== 4. MY WAVE + OFFLINE COUNT WHEEL ====================
 
-        netExec.execute(() -> {
-            int ok = 0;
-            for (int i = 0; i < batch.size(); i++) {
-                Track t = batch.get(i);
-                downloadProgressText = (i + 1) + " / " + batch.size() + ": " + t.title;
-                ui.post(() -> {
-                    if (currentScreen == Screen.TRACKS || currentScreen == Screen.HOME) render();
-                });
-                try {
-                    if (store.isDownloaded(t.id)) {
-                        ok++;
-                        continue;
+    private void renderWave() {
+        final ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        sv.addView(col);
+
+        col.addView(makeHeader("Моя волна"));
+
+        // Mood presets
+        final String[][] moods = {
+                {"🌊 Обычная", null},
+                {"🏃 Бодрое / Бег", "setting:moodEnergy:active"},
+                {"✨ Весёлое", "setting:moodEnergy:fun"},
+                {"🌙 Спокойное", "setting:moodEnergy:calm"},
+                {"🌧 Грустное", "setting:moodEnergy:sad"}
+        };
+
+        for (final String[] m : moods) {
+            boolean active = (selectedWaveMoodSeed == null && m[1] == null)
+                    || (selectedWaveMoodSeed != null && selectedWaveMoodSeed.equals(m[1]));
+            col.addView(makePill(m[0], active ? "Выбрано • нажмите для запуска" : "Запустить поток",
+                    active ? C_ACCENT_DARK : C_CARD, active ? C_ACCENT : C_TEXT, v -> {
+                        selectedWaveMoodLabel = m[0];
+                        selectedWaveMoodSeed = m[1];
+                        launchMyWave(m[1]);
+                    }));
+        }
+
+        // ---- "Волна в дорогу" with finger-drag vertical wheel picker! ----
+        col.addView(makeMutedNote("— Волна в дорогу (офлайн) —"));
+
+        LinearLayout wheelCard = new LinearLayout(this);
+        wheelCard.setOrientation(LinearLayout.VERTICAL);
+        wheelCard.setGravity(Gravity.CENTER);
+        GradientDrawable wbg = new GradientDrawable();
+        wbg.setColor(0xFF131B24);
+        wbg.setCornerRadius(dp(18));
+        wbg.setStroke(dp(1), 0x442EE58C);
+        wheelCard.setBackground(wbg);
+        wheelCard.setPadding(dp(12), dp(8), dp(12), dp(10));
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wlp.setMargins(0, dp(4), 0, dp(6));
+        wheelCard.setLayoutParams(wlp);
+
+        TextView hintTv = new TextView(this);
+        hintTv.setText("▲  проведите вверх/вниз  ▼");
+        hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        hintTv.setTextColor(C_MUTED);
+        hintTv.setGravity(Gravity.CENTER);
+        wheelCard.addView(hintTv);
+
+        final TextView numTv = new TextView(this);
+        numTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        numTv.setTypeface(null, Typeface.BOLD);
+        numTv.setTextColor(C_ACCENT);
+        numTv.setGravity(Gravity.CENTER);
+        numTv.setPadding(dp(16), dp(2), dp(16), dp(2));
+        wheelCard.addView(numTv);
+
+        final TextView estTv = new TextView(this);
+        estTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        estTv.setTextColor(C_MUTED);
+        estTv.setGravity(Gravity.CENTER);
+        wheelCard.addView(estTv);
+
+        final Runnable updateWheelLabels = () -> {
+            numTv.setText(String.valueOf(waveOfflineCount));
+            int mbPerTrack = targetKbps == 128 ? 3 : (targetKbps == 320 ? 7 : 4);
+            estTv.setText(waveOfflineCount + " треков • ~" + (waveOfflineCount * mbPerTrack) + " МБ");
+        };
+        updateWheelLabels.run();
+
+        // Vertical finger-drag wheel right on the card!
+        final float[] dragAnchorY = {0f};
+        wheelCard.setOnTouchListener((v, ev) -> {
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                dragAnchorY[0] = ev.getY();
+                v.getParent().requestDisallowInterceptTouchEvent(true);
+                return true;
+            } else if (act == MotionEvent.ACTION_MOVE) {
+                float dy = ev.getY() - dragAnchorY[0];
+                int stepPx = dp(18);
+                if (Math.abs(dy) >= stepPx) {
+                    int steps = (int) (-dy / stepPx); // drag UP = increase, drag DOWN = decrease
+                    dragAnchorY[0] = ev.getY();
+                    int next = Math.max(5, Math.min(100, waveOfflineCount + steps * 5));
+                    if (next != waveOfflineCount) {
+                        waveOfflineCount = next;
+                        updateWheelLabels.run();
                     }
-                    File dest = store.getOfflineFileForId(t.id);
-                    api.downloadTrackToFile(t, dest, targetKbps);
-                    store.registerDownloaded(t, dest, plTitle);
-                    ok++;
-                } catch (Throwable err) {
-                    DiagLog.e("DL", "track failed " + t.id, err);
                 }
+                return true;
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                v.getParent().requestDisallowInterceptTouchEvent(false);
+                // Short tap on upper half = +5, lower half = -5
+                if (act == MotionEvent.ACTION_UP && Math.abs(ev.getY() - dragAnchorY[0]) < dp(8)) {
+                    int delta = (ev.getY() < v.getHeight() * 0.5f) ? 5 : -5;
+                    waveOfflineCount = Math.max(5, Math.min(100, waveOfflineCount + delta));
+                    updateWheelLabels.run();
+                }
+                return true;
             }
-            final int done = ok;
-            downloading = false;
-            downloadProgressText = "";
-            DiagLog.i("DL", "batch finished ok=" + done + "/" + batch.size());
-            DiagLog.scheduleAutoUpload(false);
-            ui.post(() -> {
-                toast("Скачано: " + done + " из " + batch.size());
-                render();
-            });
+            return false;
         });
+        col.addView(wheelCard);
+
+        boolean busy = player != null && player.isBatchDownloading();
+        if (busy) {
+            LinearLayout dlPill = (LinearLayout) makePill("✕ Отменить скачивание",
+                    player.getBatchStatusText(), C_DANGER, C_YELLOW, v -> {
+                        if (player != null) player.cancelBatchDownload();
+                    });
+            liveDownloadSubView = (TextView) dlPill.getChildAt(1);
+            col.addView(dlPill);
+        } else {
+            col.addView(makePill("⬇ Скачать Волну в дорогу",
+                    selectedWaveMoodLabel + " • " + targetKbps + " kbps",
+                    C_ACCENT_DARK, C_ACCENT, v -> {
+                        if (player != null) {
+                            player.startWaveOfflineDownload(waveOfflineCount, selectedWaveMoodSeed);
+                            toast("Качаем " + waveOfflineCount + " треков Волны...");
+                            render();
+                        }
+                    }));
+        }
+
+        col.addView(makeSmallBtn("← Назад", C_CARD, v -> onBackPressed()));
+        root.addView(sv);
+        enableCrownScroll(sv);
     }
 
-    private void launchMyWave() {
+    private void launchMyWave(String moodSeed) {
         toast("Запуск Моей волны...");
         netExec.execute(() -> {
             try {
-                YandexMusicApi.WaveBatch batch = api.startMyWave("user:onyourwave");
+                YandexMusicApi.WaveBatch batch = api.startMyWave("user:onyourwave", moodSeed);
                 if (batch.tracks.isEmpty()) throw new Exception("Волна вернула 0 треков");
                 ui.post(() -> {
                     if (player != null) {
-                        player.playQueue(batch.tracks, 0, false);
+                        player.playWaveBatch(batch);
                         navigateTo(Screen.PLAYER);
                     }
                 });
@@ -537,19 +771,95 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         });
     }
 
-    // ==================== 4. PLAYER SCREEN ====================
+    // ==================== 5. WI-FI LOCAL MUSIC UPLOAD (iPhone / Android / PC) ====================
+
+    private void renderWifiUpload() {
+        boostScreenForQr();
+        stopUploadServer();
+
+        ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        col.setPadding(dp(18), dp(16), dp(18), dp(40));
+        sv.addView(col);
+
+        col.addView(makeHeader("Загрузка по Wi-Fi"));
+
+        int qrPx = dp(126);
+        final ImageView qrImg = new ImageView(this);
+        qrImg.setBackgroundColor(Color.WHITE);
+        qrImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(qrPx, qrPx);
+        qlp.gravity = Gravity.CENTER_HORIZONTAL;
+        qlp.setMargins(0, dp(2), 0, dp(4));
+        col.addView(qrImg, qlp);
+
+        uploadStatusView = new TextView(this);
+        uploadStatusView.setText("Запуск Wi-Fi сервера...");
+        uploadStatusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        uploadStatusView.setTextColor(C_YELLOW);
+        uploadStatusView.setGravity(Gravity.CENTER);
+        uploadStatusView.setPadding(dp(4), 0, dp(4), dp(4));
+        col.addView(uploadStatusView);
+
+        col.addView(makeMutedNote("Отсканируйте с iPhone / Android или откройте адрес в браузере ПК (один Wi-Fi)"));
+        col.addView(makeSmallBtn("✕ Остановить и выйти", C_CARD, v -> onBackPressed()));
+
+        root.addView(sv);
+        enableCrownScroll(sv);
+
+        netExec.execute(() -> {
+            try {
+                LocalUploadServer srv = new LocalUploadServer(store, lastAction -> ui.post(() -> {
+                    if (uploadStatusView != null) uploadStatusView.setText(lastAction);
+                    toast(lastAction);
+                }));
+                String url = srv.start();
+                uploadServer = srv;
+                Bitmap bmp = QrEncoder.renderBitmap(url, 320);
+                ui.post(() -> {
+                    qrImg.setImageBitmap(bmp);
+                    if (uploadStatusView != null) {
+                        uploadStatusView.setText("Отсканируйте QR\n" + srv.getShortDisplayUrl());
+                    }
+                });
+            } catch (Throwable t) {
+                DiagLog.e("UPLOAD_SRV", "start failed", t);
+                ui.post(() -> {
+                    if (uploadStatusView != null) uploadStatusView.setText("Ошибка: " + t.getMessage());
+                });
+            }
+        });
+    }
+
+    private void stopUploadServer() {
+        LocalUploadServer s = uploadServer;
+        uploadServer = null;
+        if (s != null) {
+            netExec.execute(s::stop);
+        }
+    }
+
+    // ==================== 6. PLAYER SCREEN (WITH CIRCULAR BEZEL ARC) ====================
 
     private void renderPlayer() {
         Track cur = player != null ? player.getCurrentTrack() : null;
         renderedPlayerTrackId = cur != null ? cur.id : "";
         crownVolAccum = 0f;
+
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(C_BG);
+
+        // Perimeter circular progress arc around the 466x466 round watch bezel
+        playerArcView = new ArcProgressView(this);
+        frame.addView(playerArcView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setBackgroundColor(C_BG);
         col.setPadding(dp(18), dp(14), dp(18), dp(10));
 
-        // Row 1: Compact status + time on one line ("● ОФЛАЙН • 1:12 / 3:19")
+        // Row 1: Compact status + time ("● ОФЛАЙН • 1:12/3:19")
         playerStatusTimeView = new TextView(this);
         playerStatusTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         playerStatusTimeView.setTextColor(C_ACCENT);
@@ -557,7 +867,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerStatusTimeView.setSingleLine(true);
         col.addView(playerStatusTimeView);
 
-        // Row 2 & 3: Track Title & Artist
+        // Row 2 & 3: Title & Artist
         playerTitleView = new TextView(this);
         playerTitleView.setText(cur != null ? cur.title : "Нет трека");
         playerTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -566,7 +876,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerTitleView.setSingleLine(true);
         playerTitleView.setEllipsize(TextUtils.TruncateAt.END);
         playerTitleView.setGravity(Gravity.CENTER);
-        playerTitleView.setPadding(dp(10), dp(1), dp(10), 0);
+        playerTitleView.setPadding(dp(12), dp(1), dp(12), 0);
         col.addView(playerTitleView);
 
         playerArtistView = new TextView(this);
@@ -576,10 +886,10 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerArtistView.setSingleLine(true);
         playerArtistView.setEllipsize(TextUtils.TruncateAt.END);
         playerArtistView.setGravity(Gravity.CENTER);
-        playerArtistView.setPadding(dp(14), 0, dp(14), dp(6));
+        playerArtistView.setPadding(dp(16), 0, dp(16), dp(6));
         col.addView(playerArtistView);
 
-        // Row 4: Main transport controls [Prev 42dp] [Play/Pause 56dp] [Next 42dp]
+        // Row 4: Main transport [Prev 42dp] [Play/Pause 56dp] [Next 42dp]
         LinearLayout ctrl = new LinearLayout(this);
         ctrl.setOrientation(LinearLayout.HORIZONTAL);
         ctrl.setGravity(Gravity.CENTER);
@@ -605,7 +915,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerActionsRow = new LinearLayout(this);
         playerActionsRow.setOrientation(LinearLayout.HORIZONTAL);
         playerActionsRow.setGravity(Gravity.CENTER);
-        playerActionsRow.setPadding(0, dp(7), 0, 0);
+        playerActionsRow.setPadding(0, dp(6), 0, 0);
 
         VectorIconBtn dislikeBtn = new VectorIconBtn(this, IconType.DISLIKE, C_CARD, C_MUTED, v -> {
             Track active = player != null ? player.getCurrentTrack() : null;
@@ -628,11 +938,11 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerActionsRow.addView(playerLikeBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
         col.addView(playerActionsRow);
 
-        // Row 6: Compact volume pill [ - ]  65%  [ + ]
+        // Row 6: Compact volume + repeat/shuffle chip [ - ]  65%  [ + ]
         LinearLayout volRow = new LinearLayout(this);
         volRow.setOrientation(LinearLayout.HORIZONTAL);
         volRow.setGravity(Gravity.CENTER);
-        volRow.setPadding(0, dp(7), 0, 0);
+        volRow.setPadding(0, dp(6), 0, 0);
 
         VectorIconBtn volDown = new VectorIconBtn(this, IconType.MINUS, C_CARD, C_TEXT, v -> stepVolume(-1));
         playerVolView = new TextView(this);
@@ -640,8 +950,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerVolView.setTypeface(null, Typeface.BOLD);
         playerVolView.setTextColor(C_MUTED);
         playerVolView.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams volTxtLp = new LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.WRAP_CONTENT);
-        volTxtLp.setMargins(dp(6), 0, dp(6), 0);
+        LinearLayout.LayoutParams volTxtLp = new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT);
+        volTxtLp.setMargins(dp(5), 0, dp(5), 0);
         VectorIconBtn volUp = new VectorIconBtn(this, IconType.PLUS, C_CARD, C_TEXT, v -> stepVolume(1));
 
         volRow.addView(volDown, new LinearLayout.LayoutParams(dp(28), dp(28)));
@@ -649,7 +959,24 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         volRow.addView(volUp, new LinearLayout.LayoutParams(dp(28), dp(28)));
         col.addView(volRow);
 
-        // Crown volume control (fixed direction: clockwise/up = louder, counter-clockwise/down = quieter)
+        // Tiny tap-to-cycle mode chip at bottom ("Повтор: все" / "Повтор: 1" / "Shuffle")
+        playerModeChip = new TextView(this);
+        playerModeChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        playerModeChip.setTextColor(0xFF6B778C);
+        playerModeChip.setGravity(Gravity.CENTER);
+        playerModeChip.setPadding(dp(8), dp(3), dp(8), dp(2));
+        playerModeChip.setOnClickListener(v -> {
+            if (player != null) {
+                player.cycleRepeatMode();
+                updatePlayerLiveViews();
+            }
+        });
+        col.addView(playerModeChip);
+
+        frame.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Crown volume control (fixed direction)
         col.setFocusable(true);
         col.setFocusableInTouchMode(true);
         col.requestFocus();
@@ -670,7 +997,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             return false;
         });
 
-        root.addView(col);
+        root.addView(frame);
         updatePlayerActionButtons(cur);
         updatePlayerLiveViews();
         ui.post(playerTicker);
@@ -678,7 +1005,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void updatePlayerActionButtons(Track cur) {
         if (playerActionsRow == null) return;
-        // Hide Like / Dislike / Download completely for direct local files (future companion MP3s)
         boolean isYandex = cur != null && Track.SOURCE_YANDEX.equals(cur.source) && auth.isLoggedIn();
         playerActionsRow.setVisibility(isYandex ? View.VISIBLE : View.GONE);
         if (!isYandex) return;
@@ -704,7 +1030,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             updatePlayerActionButtons(active);
             return;
         }
-        // Fast path: if already in stream_cache, promote to offline instantly!
         if (store.promoteCacheToOffline(active, active.playlistTitle)) {
             toast("Сохранено в офлайн!");
             updatePlayerActionButtons(active);
@@ -762,16 +1087,29 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         if (playerPlayBtn != null) {
             playerPlayBtn.setIconType(player.isPlaying() ? IconType.PAUSE : IconType.PLAY);
         }
+        int pos = player.getPositionMs();
+        int dur = player.getDurationMs();
         if (playerStatusTimeView != null) {
             String src = player.isOfflineCurrent() ? "ОФЛАЙН" : player.getStatusText().toUpperCase(Locale.ROOT);
-            playerStatusTimeView.setText("● " + src + " • " + fmtTime(player.getPositionMs()) + "/" + fmtTime(player.getDurationMs()));
+            playerStatusTimeView.setText("● " + src + " • " + fmtTime(pos) + "/" + fmtTime(dur));
+        }
+        if (playerArcView != null) {
+            float prog = (dur > 0) ? Math.max(0f, Math.min(1f, (float) pos / (float) dur)) : 0f;
+            playerArcView.setProgress(prog);
         }
         if (playerVolView != null) {
             playerVolView.setText(player.getVolumePercent() + "%");
         }
+        if (playerModeChip != null) {
+            int rm = player.getRepeatMode();
+            String rep = (rm == PlayerService.REPEAT_ONE) ? "Повтор 1"
+                    : (rm == PlayerService.REPEAT_ALL ? "Повтор все" : "Без повтора");
+            String sh = player.isShuffleEnabled() ? " • Shuffle" : "";
+            playerModeChip.setText(rep + sh);
+        }
     }
 
-    // ==================== 5. QR AUTH SCREEN ====================
+    // ==================== 7. QR AUTH SCREEN ====================
 
     private void renderQrAuth() {
         qrCancelled = false;
@@ -779,7 +1117,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
         ScrollView sv = makeRoundScroll();
         LinearLayout col = makeCol();
-        // Compact top padding so QR + status fit cleanly inside the 466x466 circle
         col.setPadding(dp(20), dp(18), dp(20), dp(40));
         sv.addView(col);
 
@@ -787,7 +1124,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         hdr.setPadding(0, 0, 0, dp(4));
         col.addView(hdr);
 
-        // QR container with built-in "Идёт генерация..." overlay inside the box
         int qrPx = dp(132);
         FrameLayout qrBox = new FrameLayout(this);
         qrBox.setBackgroundColor(Color.WHITE);
@@ -863,9 +1199,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                         return;
                     }
                 }
-                if (!qrCancelled) {
-                    ui.post(() -> statusTv.setText("QR устарел — нажмите «Обновить»"));
-                }
+                if (!qrCancelled) ui.post(() -> statusTv.setText("QR устарел — нажмите «Обновить»"));
             } else {
                 YandexAuth.DeviceCodeSession s = auth.startDeviceCode();
                 Bitmap bmp = QrEncoder.renderBitmap(s.qrUrl, 360);
@@ -898,8 +1232,9 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         ui.post(() -> statusTv.setText("Вход выполнен! Проверка аккаунта..."));
         try {
             YandexMusicApi.AccountInfo acc = api.fetchAccountStatus();
+            likesSynced = false;
+            syncLikedIdsInBackground();
             DiagLog.i("AUTH", "LOGIN COMPLETE uid=" + acc.uid + " plus=" + acc.hasPlus);
-            DiagLog.uploadNow(null);
             ui.post(() -> {
                 restoreNormalScreen();
                 toast("Привет, " + acc.login + (acc.hasPlus ? " (Плюс)" : "") + "!");
@@ -910,7 +1245,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             });
         } catch (Throwable t) {
             DiagLog.e("AUTH", "account/status after login failed", t);
-            DiagLog.uploadNow(null);
             ui.post(() -> statusTv.setText("Токен получен, но API: " + t.getMessage()));
         }
     }
@@ -929,38 +1263,27 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         getWindow().setAttributes(lp);
     }
 
-    // ==================== 6. STORAGE, BG TEST & LOGS ====================
+    // ==================== 8. STORAGE & SETTINGS (IN-PLACE TOGGLES) ====================
 
     private void renderStorage() {
         ScrollView sv = makeRoundScroll();
         LinearLayout col = makeCol();
         sv.addView(col);
 
-        col.addView(makeHeader("Память и тест"));
+        col.addView(makeHeader("Память и настройки"));
 
-        long freeMb = store.getFreeSpaceBytes() / (1024 * 1024);
-        long offMb = store.getOfflineBytes() / (1024 * 1024);
-        long cacheMb = store.getCacheBytes() / (1024 * 1024);
-        col.addView(makeMutedNote("Свободно: " + freeMb + " МБ\nСкачано: " + offMb + " МБ • Кэш: " + cacheMb + " МБ\n"
-                + "Логи: " + DiagLog.getLastUploadStatus()));
-
-        col.addView(makePill("🎧 Тест фона (офлайн WAV)",
-                "Проверка работы при погасшем экране",
-                C_ACCENT_DARK, C_ACCENT, v -> startBuiltInBgTest()));
-
-        col.addView(makePill("📤 Отправить логи сейчас",
-                "Автовыгрузка на dev-сервер",
-                C_CARD, C_YELLOW, v -> {
-                    toast("Отправка логов...");
-                    DiagLog.uploadNow((ok, detail) -> ui.post(() -> {
-                        toast(ok ? "Логи отправлены: " + detail : "Ошибка: " + detail);
-                        if (currentScreen == Screen.STORAGE) render();
-                    }));
-                }));
+        final TextView memNote = makeMutedNote("");
+        final Runnable refreshMemNote = () -> {
+            long freeMb = store.getFreeSpaceBytes() / (1024 * 1024);
+            long offMb = store.getOfflineBytes() / (1024 * 1024);
+            long cacheMb = store.getCacheBytes() / (1024 * 1024);
+            memNote.setText("Свободно: " + freeMb + " МБ\nСкачано: " + offMb + " МБ • Кэш: " + cacheMb + " МБ");
+        };
+        refreshMemNote.run();
+        col.addView(memNote);
 
         final LinearLayout qualPill = (LinearLayout) makePill("🎚 Качество: " + targetKbps + " kbps",
-                "128 (эконом) / 192 / 320 kbps",
-                C_CARD, C_TEXT, null);
+                "128 (эконом) / 192 / 320 kbps", C_CARD, C_TEXT, null);
         final TextView qualTitleTv = (TextView) qualPill.getChildAt(0);
         qualPill.setOnClickListener(v -> {
             targetKbps = (targetKbps == 192) ? 320 : (targetKbps == 320 ? 128 : 192);
@@ -968,6 +1291,31 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             qualTitleTv.setText("🎚 Качество: " + targetKbps + " kbps");
         });
         col.addView(qualPill);
+
+        col.addView(makeSmallBtn("🧹 Очистить кэш", C_CARD, v -> {
+            long freed = store.clearCache();
+            toast("Кэш очищен (" + (freed / 1024) + " КБ)");
+            refreshMemNote.run();
+        }));
+
+        col.addView(makeSmallBtn("🗑 Удалить все загрузки Яндекса", C_DANGER, v -> {
+            int n = store.deleteAllOffline();
+            toast("Удалено файлов: " + n);
+            refreshMemNote.run();
+        }));
+
+        // Optional diagnostics (OFF by default in v1.0 for privacy & battery)
+        boolean autoUp = DiagLog.isAutoUploadEnabled();
+        final LinearLayout upPill = (LinearLayout) makePill("📡 Автовыгрузка логов: " + (autoUp ? "ВКЛ" : "ВЫКЛ"),
+                "Выкл по умолчанию (приватность)", C_CARD, autoUp ? C_YELLOW : C_MUTED, null);
+        final TextView upTitleTv = (TextView) upPill.getChildAt(0);
+        upPill.setOnClickListener(v -> {
+            boolean next = !DiagLog.isAutoUploadEnabled();
+            DiagLog.setAutoUploadEnabled(next);
+            upTitleTv.setText("📡 Автовыгрузка логов: " + (next ? "ВКЛ" : "ВЫКЛ"));
+            upTitleTv.setTextColor(next ? C_YELLOW : C_MUTED);
+        });
+        col.addView(upPill);
 
         boolean hbOn = player != null && player.isDiagHeartbeatEnabled();
         final LinearLayout hbPill = (LinearLayout) makePill("🩺 Heartbeat-логи: " + (hbOn ? "ВКЛ" : "ВЫКЛ"),
@@ -986,21 +1334,16 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         });
         col.addView(hbPill);
 
-        col.addView(makeSmallBtn("🧹 Очистить кэш", C_CARD, v -> {
-            long freed = store.clearCache();
-            toast("Кэш очищен (" + (freed / 1024) + " КБ)");
-            render();
-        }));
-
-        col.addView(makeSmallBtn("🗑 Удалить все загрузки", C_DANGER, v -> {
-            int n = store.deleteAllOffline();
-            toast("Удалено файлов: " + n);
-            render();
+        col.addView(makeSmallBtn("📤 Отправить логи (dev)", C_CARD, v -> {
+            toast("Отправка логов...");
+            DiagLog.uploadNow((ok, detail) -> ui.post(() -> toast(ok ? "Отправлено: " + detail : "Ошибка: " + detail)));
         }));
 
         if (auth.isLoggedIn()) {
             col.addView(makeSmallBtn("🚪 Выйти (" + auth.getLogin() + ")", C_DANGER, v -> {
                 auth.logout();
+                likedTrackIds.clear();
+                likesSynced = false;
                 cachedPlaylists = new ArrayList<>();
                 toast("Вышли из аккаунта");
                 render();
@@ -1012,28 +1355,13 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
+        col.addView(makeMutedNote("W-music v1.0.0"));
         col.addView(makeSmallBtn("← Назад", C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
     }
 
-    private void startBuiltInBgTest() {
-        netExec.execute(() -> {
-            Track test = store.ensureBuiltInTestTrack();
-            List<Track> one = new ArrayList<>();
-            one.add(test);
-            DiagLog.i("TEST", "Starting built-in background WAV loop test");
-            ui.post(() -> {
-                if (player != null) {
-                    player.playQueue(one, 0, true);
-                    navigateTo(Screen.PLAYER);
-                    toast("Погасите экран — тест пишет heartbeat каждые 30с");
-                }
-            });
-        });
-    }
-
-    // ==================== UI BUILDERS ====================
+    // ==================== UI BUILDERS & VECTOR VIEWS ====================
 
     private ScrollView makeRoundScroll() {
         ScrollView sv = new ScrollView(this);
@@ -1046,7 +1374,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private LinearLayout makeCol() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        // Circular watch safe margins so top/bottom/side items are never clipped on 466x466 AMOLED
         col.setPadding(dp(20), dp(34), dp(20), dp(46));
         return col;
     }
@@ -1134,11 +1461,71 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         return tv;
     }
 
-    private enum IconType { PLAY, PAUSE, PREV, NEXT, MINUS, PLUS, HEART, HEART_OUTLINE, DISLIKE, DOWNLOAD, TRASH }
+    private TextView makeMutedNote(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tv.setTextColor(C_MUTED);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(6), dp(4), dp(6), dp(6));
+        return tv;
+    }
+
+    private View makeSpinnerRow(String text) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.CENTER);
+        row.setPadding(0, dp(12), 0, dp(12));
+        ProgressBar pb = new ProgressBar(this);
+        row.addView(pb, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        row.addView(makeMutedNote(text));
+        return row;
+    }
 
     /**
-     * Crisp anti-aliased circular vector icon button (no inconsistent Android color emoji).
+     * Circular track progress arc drawn around the perimeter of a round watch screen.
      */
+    private static final class ArcProgressView extends View {
+        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint progPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF oval = new RectF();
+        private float progress = 0f;
+
+        ArcProgressView(Context ctx) {
+            super(ctx);
+            float stroke = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 3f, ctx.getResources().getDisplayMetrics());
+            trackPaint.setStyle(Paint.Style.STROKE);
+            trackPaint.setStrokeWidth(stroke);
+            trackPaint.setColor(0xFF17221E);
+            progPaint.setStyle(Paint.Style.STROKE);
+            progPaint.setStrokeWidth(stroke);
+            progPaint.setStrokeCap(Paint.Cap.ROUND);
+            progPaint.setColor(C_ACCENT);
+        }
+
+        void setProgress(float p) {
+            if (Math.abs(p - progress) > 0.003f) {
+                progress = p;
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float pad = progPaint.getStrokeWidth() * 0.8f;
+            float size = Math.min(getWidth(), getHeight());
+            float dx = (getWidth() - size) * 0.5f;
+            float dy = (getHeight() - size) * 0.5f;
+            oval.set(dx + pad, dy + pad, dx + size - pad, dy + size - pad);
+            c.drawArc(oval, 0f, 360f, false, trackPaint);
+            if (progress > 0.001f) {
+                c.drawArc(oval, -90f, 360f * progress, false, progPaint);
+            }
+        }
+    }
+
+    private enum IconType { PLAY, PAUSE, PREV, NEXT, MINUS, PLUS, HEART, HEART_OUTLINE, DISLIKE, DOWNLOAD, TRASH }
+
     private static final class VectorIconBtn extends View {
         private IconType type;
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1174,14 +1561,11 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth();
-            float h = getHeight();
-            float cx = w * 0.5f;
-            float cy = h * 0.5f;
-            float r = Math.min(w, h) * 0.5f;
+            float w = getWidth(), h = getHeight();
+            float cx = w * 0.5f, cy = h * 0.5f, r = Math.min(w, h) * 0.5f;
             c.drawCircle(cx, cy, r, bgPaint);
 
-            float s = r * 0.44f; // glyph half-size
+            float s = r * 0.44f;
             fgPaint.setStyle(Paint.Style.FILL);
             path.reset();
 
@@ -1196,9 +1580,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     break;
                 }
                 case PAUSE: {
-                    float bw = s * 0.46f;
-                    float gap = s * 0.24f;
-                    float rad = bw * 0.35f;
+                    float bw = s * 0.46f, gap = s * 0.24f, rad = bw * 0.35f;
                     rect.set(cx - gap - bw, cy - s * 0.88f, cx - gap, cy + s * 0.88f);
                     c.drawRoundRect(rect, rad, rad, fgPaint);
                     rect.set(cx + gap, cy - s * 0.88f, cx + gap + bw, cy + s * 0.88f);
@@ -1255,14 +1637,10 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     break;
                 }
                 case DISLIKE: {
-                    // Clean geometric thumbs-down silhouette
-                    float sw = s * 0.22f;
                     fgPaint.setStyle(Paint.Style.STROKE);
-                    fgPaint.setStrokeWidth(sw);
-                    // Cuff on right
+                    fgPaint.setStrokeWidth(s * 0.22f);
                     rect.set(cx + s * 0.42f, cy - s * 0.62f, cx + s * 0.85f, cy + s * 0.14f);
                     c.drawRoundRect(rect, s * 0.10f, s * 0.10f, fgPaint);
-                    // Hand + thumb pointing down
                     path.moveTo(cx + s * 0.40f, cy - s * 0.56f);
                     path.lineTo(cx - s * 0.38f, cy - s * 0.56f);
                     path.lineTo(cx - s * 0.78f, cy + s * 0.10f);
@@ -1297,27 +1675,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                 }
             }
         }
-    }
-
-    private TextView makeMutedNote(String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tv.setTextColor(C_MUTED);
-        tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(6), dp(4), dp(6), dp(8));
-        return tv;
-    }
-
-    private View makeSpinnerRow(String text) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setGravity(Gravity.CENTER);
-        row.setPadding(0, dp(12), 0, dp(12));
-        ProgressBar pb = new ProgressBar(this);
-        row.addView(pb, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        row.addView(makeMutedNote(text));
-        return row;
     }
 
     private int dp(int v) {

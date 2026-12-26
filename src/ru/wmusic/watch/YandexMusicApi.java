@@ -75,6 +75,22 @@ public final class YandexMusicApi {
         return out;
     }
 
+    public java.util.Set<String> fetchLikedTrackIds() throws Exception {
+        String uid = ensureUid();
+        JSONObject root = apiGet("/users/" + uid + "/likes/tracks");
+        JSONObject lib = root.getJSONObject("result").getJSONObject("library");
+        JSONArray arr = lib.optJSONArray("tracks");
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                String id = arr.getJSONObject(i).optString("id", "");
+                if (!id.isEmpty()) out.add(id);
+            }
+        }
+        DiagLog.i("API", "likedIds count=" + out.size());
+        return out;
+    }
+
     public List<Track> fetchLikesTracks(int limit) throws Exception {
         String uid = ensureUid();
         JSONObject root = apiGet("/users/" + uid + "/likes/tracks");
@@ -124,23 +140,86 @@ public final class YandexMusicApi {
     public static final class WaveBatch {
         public final String sessionId;
         public final String batchId;
+        public final String seed;
         public final List<Track> tracks;
-        WaveBatch(String sessionId, String batchId, List<Track> tracks) {
+        WaveBatch(String sessionId, String batchId, String seed, List<Track> tracks) {
             this.sessionId = sessionId;
             this.batchId = batchId;
+            this.seed = seed;
             this.tracks = tracks;
         }
     }
 
-    public WaveBatch startMyWave(String seed) throws Exception {
+    public WaveBatch startMyWave(String seed, String moodSeed) throws Exception {
         String effectiveSeed = (seed == null || seed.isEmpty()) ? "user:onyourwave" : seed;
         JSONObject payload = new JSONObject();
         JSONArray seeds = new JSONArray();
         seeds.put(effectiveSeed);
+        if (moodSeed != null && !moodSeed.isEmpty()) {
+            seeds.put(moodSeed);
+        }
         payload.put("seeds", seeds);
         payload.put("includeTracksInResponse", true);
 
-        JSONObject root = apiPostJson("/rotor/session/new", payload.toString());
+        JSONObject root;
+        try {
+            root = apiPostJson("/rotor/session/new", payload.toString());
+        } catch (Throwable t) {
+            if (moodSeed != null && !moodSeed.isEmpty()) {
+                // Fallback to base user:onyourwave if Yandex changed a mood seed name
+                JSONObject fallback = new JSONObject();
+                JSONArray fbSeeds = new JSONArray();
+                fbSeeds.put(effectiveSeed);
+                fallback.put("seeds", fbSeeds);
+                fallback.put("includeTracksInResponse", true);
+                root = apiPostJson("/rotor/session/new", fallback.toString());
+            } else {
+                throw t;
+            }
+        }
+        return parseWaveBatch(root, effectiveSeed);
+    }
+
+    public WaveBatch fetchNextWaveTracks(String sessionId, List<String> recentTrackIds, String fallbackSeed) throws Exception {
+        if (sessionId != null && !sessionId.isEmpty()) {
+            try {
+                JSONObject payload = new JSONObject();
+                JSONArray q = new JSONArray();
+                if (recentTrackIds != null) {
+                    int start = Math.max(0, recentTrackIds.size() - 20);
+                    for (int i = start; i < recentTrackIds.size(); i++) q.put(recentTrackIds.get(i));
+                }
+                payload.put("queue", q);
+                JSONObject root = apiPostJson("/rotor/session/" + sessionId + "/tracks", payload.toString());
+                WaveBatch b = parseWaveBatch(root, fallbackSeed);
+                if (!b.tracks.isEmpty()) return b;
+            } catch (Throwable t) {
+                DiagLog.w("WAVE", "session/tracks fallback to new: " + t.getMessage());
+            }
+        }
+        return startMyWave(fallbackSeed, null);
+    }
+
+    public void sendWaveFeedback(String sessionId, String batchId, String type, String trackId, int totalPlayedSec) {
+        if (sessionId == null || sessionId.isEmpty()) return;
+        try {
+            JSONObject ev = new JSONObject();
+            ev.put("type", type);
+            ev.put("timestamp", new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+                    .format(new java.util.Date()));
+            if (trackId != null && !trackId.isEmpty()) ev.put("trackId", trackId);
+            if (totalPlayedSec >= 0) ev.put("totalPlayedSeconds", totalPlayedSec);
+
+            JSONObject payload = new JSONObject();
+            payload.put("event", ev);
+            if (batchId != null && !batchId.isEmpty()) payload.put("batchId", batchId);
+            apiPostJson("/rotor/session/" + sessionId + "/feedback", payload.toString());
+        } catch (Throwable t) {
+            DiagLog.w("WAVE", "feedback err type=" + type + ": " + t.getMessage());
+        }
+    }
+
+    private static WaveBatch parseWaveBatch(JSONObject root, String seed) throws Exception {
         JSONObject res = root.getJSONObject("result");
         String sessionId = res.optString("radioSessionId", "");
         String batchId = res.optString("batchId", "");
@@ -153,8 +232,8 @@ public final class YandexMusicApi {
                 if (tObj != null) tracks.add(parseTrack(tObj, "Моя волна"));
             }
         }
-        DiagLog.i("API", "rotor/session/new seed=" + effectiveSeed + " tracks=" + tracks.size());
-        return new WaveBatch(sessionId, batchId, tracks);
+        DiagLog.i("API", "rotor batch seed=" + seed + " tracks=" + tracks.size());
+        return new WaveBatch(sessionId, batchId, seed, tracks);
     }
 
     public void likeTrack(String trackId, boolean like) throws Exception {
@@ -278,16 +357,20 @@ public final class YandexMusicApi {
     private List<Track> fetchTracksByIds(List<String> ids, String playlistTitle) throws Exception {
         List<Track> out = new ArrayList<>();
         if (ids.isEmpty()) return out;
-        StringBuilder sb = new StringBuilder("track-ids=");
-        for (int i = 0; i < ids.size(); i++) {
-            if (i > 0) sb.append(',');
-            sb.append(ids.get(i));
-        }
-        JSONObject root = apiPostForm("/tracks", sb.toString());
-        JSONArray arr = root.optJSONArray("result");
-        if (arr != null) {
-            for (int i = 0; i < arr.length(); i++) {
-                out.add(parseTrack(arr.getJSONObject(i), playlistTitle));
+        // Batch in chunks of 100 so full playlists/likes (up to 500 tracks) load reliably
+        for (int start = 0; start < ids.size(); start += 100) {
+            int end = Math.min(ids.size(), start + 100);
+            StringBuilder sb = new StringBuilder("track-ids=");
+            for (int i = start; i < end; i++) {
+                if (i > start) sb.append(',');
+                sb.append(ids.get(i));
+            }
+            JSONObject root = apiPostForm("/tracks", sb.toString());
+            JSONArray arr = root.optJSONArray("result");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    out.add(parseTrack(arr.getJSONObject(i), playlistTitle));
+                }
             }
         }
         return out;

@@ -56,6 +56,10 @@ public final class PlayerService extends Service {
     private static final String KEY_LAST_TRACK_ID = "last_track_id";
     private static final String KEY_LAST_POS_MS = "last_pos_ms";
 
+    public static final int REPEAT_OFF = 0;
+    public static final int REPEAT_ALL = 1;
+    public static final int REPEAT_ONE = 2;
+
     public interface StateListener {
         void onPlayerStateChanged();
     }
@@ -70,8 +74,27 @@ public final class PlayerService extends Service {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService ioExec = Executors.newCachedThreadPool();
     private final ExecutorService precacheExec = Executors.newSingleThreadExecutor();
+    private final ExecutorService downloadExec = Executors.newSingleThreadExecutor();
     private static final long STREAM_CACHE_MAX_BYTES = 35L * 1024 * 1024; // ~7-9 tracks LRU
     private volatile int playGeneration = 0;
+
+    // Background batch download state (survives screen-off via ForegroundService!)
+    private volatile boolean batchDownloading = false;
+    private volatile boolean batchCancelRequested = false;
+    private volatile String batchStatusText = "";
+    private volatile int batchDoneCount = 0;
+    private volatile int batchTotalCount = 0;
+
+    // Wave session state (for infinite auto-refill + rotor feedback)
+    private volatile String waveSessionId = "";
+    private volatile String waveBatchId = "";
+    private volatile String waveSeed = "";
+    private volatile boolean waveRefilling = false;
+
+    // Playback modes
+    private boolean shuffleEnabled = false;
+    private int repeatMode = REPEAT_ALL;
+    private final java.util.Random rng = new java.util.Random();
 
     private MediaPlayer mp;
     private MediaSession mediaSession;
@@ -301,7 +324,200 @@ public final class PlayerService extends Service {
         try { return mp.getDuration(); } catch (Throwable t) { return 0; }
     }
 
+    public boolean isShuffleEnabled() { return shuffleEnabled; }
+    public void setShuffleEnabled(boolean enabled) {
+        this.shuffleEnabled = enabled;
+        notifyUi();
+    }
+
+    public int getRepeatMode() { return repeatMode; }
+    public void cycleRepeatMode() {
+        repeatMode = (repeatMode + 1) % 3;
+        if (mp != null && isPrepared) {
+            try { mp.setLooping(loopSingle || repeatMode == REPEAT_ONE); } catch (Throwable ignored) {}
+        }
+        notifyUi();
+    }
+
+    public boolean isBatchDownloading() { return batchDownloading; }
+    public String getBatchStatusText() { return batchStatusText; }
+    public void cancelBatchDownload() {
+        batchCancelRequested = true;
+        batchStatusText = "Отмена...";
+        notifyUi();
+    }
+
+    public void startBatchDownload(final List<Track> tracks, final String playlistTitle) {
+        if (tracks == null || tracks.isEmpty() || batchDownloading) return;
+        final List<Track> list = new ArrayList<>(tracks);
+        batchDownloading = true;
+        batchCancelRequested = false;
+        batchDoneCount = 0;
+        batchTotalCount = list.size();
+        batchStatusText = "0 / " + list.size();
+
+        // Keep ForegroundService active so playlist downloads finish even when screen turns off!
+        startForegroundService(new Intent(this, PlayerService.class));
+        if (!isPlaying) {
+            enterForegroundText("Скачивание: " + playlistTitle, batchStatusText);
+        }
+        notifyUi();
+
+        downloadExec.execute(() -> {
+            int ok = 0;
+            for (int i = 0; i < list.size(); i++) {
+                if (batchCancelRequested) break;
+                Track t = list.get(i);
+                batchDoneCount = i;
+                batchStatusText = (i + 1) + "/" + list.size() + " • " + t.title;
+                if (!isPlaying) {
+                    enterForegroundText("Скачивание: " + playlistTitle, batchStatusText);
+                }
+                notifyUi();
+                try {
+                    if (store.isDownloaded(t.id) || store.promoteCacheToOffline(t, playlistTitle)) {
+                        ok++;
+                        continue;
+                    }
+                    File dest = store.getOfflineFileForId(t.id);
+                    boolean saved = api.downloadTrackToFile(t, dest, targetKbps,
+                            new YandexMusicApi.DownloadControl() {
+                                @Override public boolean isAborted() { return batchCancelRequested; }
+                                @Override public void onProgress(int percent) {}
+                            });
+                    if (saved) {
+                        store.registerDownloaded(t, dest, playlistTitle);
+                        ok++;
+                    }
+                } catch (Throwable err) {
+                    DiagLog.e("DL", "batch track failed " + t.id, err);
+                }
+            }
+            boolean cancelled = batchCancelRequested;
+            batchDownloading = false;
+            batchStatusText = cancelled
+                    ? ("Отменено (" + ok + "/" + list.size() + ")")
+                    : ("Скачано " + ok + " из " + list.size());
+            DiagLog.i("DL", "foreground batch done ok=" + ok + "/" + list.size() + " cancelled=" + cancelled);
+            if (!isPlaying && !isPreparing && getCurrentTrack() == null) {
+                stopForeground(true);
+            }
+            notifyUi();
+        });
+    }
+
+    public void startWaveOfflineDownload(final int count, final String moodSeed) {
+        if (batchDownloading) return;
+        batchDownloading = true;
+        batchCancelRequested = false;
+        batchDoneCount = 0;
+        batchTotalCount = count;
+        batchStatusText = "Собираем Волну (" + count + ")...";
+
+        startForegroundService(new Intent(this, PlayerService.class));
+        if (!isPlaying) {
+            enterForegroundText("Волна в дорогу", batchStatusText);
+        }
+        notifyUi();
+
+        downloadExec.execute(() -> {
+            List<Track> collected = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            try {
+                YandexMusicApi.WaveBatch wb = api.startMyWave("user:onyourwave", moodSeed);
+                String sid = wb.sessionId;
+                List<String> recent = new ArrayList<>();
+                for (Track t : wb.tracks) {
+                    if (seen.add(t.id)) {
+                        collected.add(t);
+                        recent.add(t.id);
+                    }
+                }
+                int guard = 0;
+                while (!batchCancelRequested && collected.size() < count && guard++ < 15) {
+                    YandexMusicApi.WaveBatch next = api.fetchNextWaveTracks(sid, recent, "user:onyourwave");
+                    if (!next.sessionId.isEmpty()) sid = next.sessionId;
+                    int before = collected.size();
+                    for (Track t : next.tracks) {
+                        if (collected.size() >= count) break;
+                        if (seen.add(t.id)) {
+                            collected.add(t);
+                            recent.add(t.id);
+                        }
+                    }
+                    if (collected.size() == before) break;
+                }
+            } catch (Throwable t) {
+                DiagLog.e("WAVE_DL", "collect wave failed", t);
+                batchDownloading = false;
+                batchStatusText = "Ошибка Волны: " + t.getMessage();
+                if (!isPlaying && !isPreparing && getCurrentTrack() == null) stopForeground(true);
+                notifyUi();
+                return;
+            }
+            if (collected.isEmpty() || batchCancelRequested) {
+                batchDownloading = false;
+                batchStatusText = batchCancelRequested ? "Отменено" : "Волна не вернула треки";
+                if (!isPlaying && !isPreparing && getCurrentTrack() == null) stopForeground(true);
+                notifyUi();
+                return;
+            }
+            int ok = 0;
+            int total = Math.min(count, collected.size());
+            for (int i = 0; i < total; i++) {
+                if (batchCancelRequested) break;
+                Track t = collected.get(i);
+                batchStatusText = (i + 1) + "/" + total + " • " + t.title;
+                if (!isPlaying) enterForegroundText("Волна в дорогу", batchStatusText);
+                notifyUi();
+                try {
+                    if (store.isDownloaded(t.id) || store.promoteCacheToOffline(t, TrackStore.GROUP_WAVE_OFFLINE)) {
+                        ok++;
+                        continue;
+                    }
+                    File dest = store.getOfflineFileForId(t.id);
+                    boolean saved = api.downloadTrackToFile(t, dest, targetKbps,
+                            new YandexMusicApi.DownloadControl() {
+                                @Override public boolean isAborted() { return batchCancelRequested; }
+                                @Override public void onProgress(int percent) {}
+                            });
+                    if (saved) {
+                        store.registerDownloaded(t, dest, TrackStore.GROUP_WAVE_OFFLINE);
+                        ok++;
+                    }
+                } catch (Throwable err) {
+                    DiagLog.e("WAVE_DL", "track failed " + t.id, err);
+                }
+            }
+            boolean cancelled = batchCancelRequested;
+            batchDownloading = false;
+            batchStatusText = cancelled
+                    ? ("Отменено (" + ok + "/" + total + ")")
+                    : ("Волна готова: " + ok + " треков");
+            DiagLog.i("WAVE_DL", "done ok=" + ok + "/" + total);
+            if (!isPlaying && !isPreparing && getCurrentTrack() == null) stopForeground(true);
+            notifyUi();
+        });
+    }
+
+    public void playWaveBatch(YandexMusicApi.WaveBatch batch) {
+        if (batch == null || batch.tracks.isEmpty()) return;
+        waveSessionId = batch.sessionId;
+        waveBatchId = batch.batchId;
+        waveSeed = batch.seed;
+        waveRefilling = false;
+        playQueueInternal(batch.tracks, 0, false, true);
+        ioExec.execute(() -> api.sendWaveFeedback(waveSessionId, waveBatchId, "radioStarted", null, -1));
+    }
+
     public void playQueue(List<Track> tracks, int startIndex, boolean loop) {
+        waveSessionId = "";
+        waveBatchId = "";
+        waveSeed = "";
+        playQueueInternal(tracks, startIndex, loop, false);
+    }
+
+    private void playQueueInternal(List<Track> tracks, int startIndex, boolean loop, boolean keepWave) {
         if (tracks == null || tracks.isEmpty()) return;
         queue.clear();
         queue.addAll(tracks);
@@ -440,7 +656,7 @@ public final class PlayerService extends Service {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build());
-            mp.setLooping(loopSingle);
+            mp.setLooping(loopSingle || repeatMode == REPEAT_ONE);
             mp.setDataSource(dataSource);
             mp.setOnPreparedListener(player -> {
                 if (gen != playGeneration) return;
@@ -463,6 +679,11 @@ public final class PlayerService extends Service {
                 if (diagHeartbeatEnabled) {
                     mainHandler.postDelayed(heartbeatTask, HEARTBEAT_MS);
                 }
+                if (!waveSessionId.isEmpty()) {
+                    final String sid = waveSessionId, bid = waveBatchId, tid = track.id;
+                    ioExec.execute(() -> api.sendWaveFeedback(sid, bid, "trackStarted", tid, -1));
+                    maybeRefillWave();
+                }
                 if (!offline) {
                     scheduleNextTrackPrecache(gen);
                 }
@@ -470,8 +691,13 @@ public final class PlayerService extends Service {
             });
             mp.setOnCompletionListener(player -> {
                 DiagLog.i("PLAYER", "COMPLETED track=" + track.id);
-                if (!loopSingle) {
-                    next();
+                if (!waveSessionId.isEmpty()) {
+                    final String sid = waveSessionId, bid = waveBatchId, tid = track.id;
+                    final int playedSec = getDurationMs() / 1000;
+                    ioExec.execute(() -> api.sendWaveFeedback(sid, bid, "trackFinished", tid, playedSec));
+                }
+                if (!loopSingle && repeatMode != REPEAT_ONE) {
+                    advanceNext(false);
                 }
             });
             mp.setOnErrorListener((player, what, extra) -> {
@@ -580,9 +806,59 @@ public final class PlayerService extends Service {
     }
 
     public void next() {
+        advanceNext(true);
+    }
+
+    private void advanceNext(boolean userSkipped) {
         if (queue.isEmpty()) return;
-        currentIndex = (currentIndex + 1) % queue.size();
+        if (userSkipped && !waveSessionId.isEmpty()) {
+            Track cur = getCurrentTrack();
+            if (cur != null) {
+                final String sid = waveSessionId, bid = waveBatchId, tid = cur.id;
+                final int sec = getPositionMs() / 1000;
+                ioExec.execute(() -> api.sendWaveFeedback(sid, bid, "skip", tid, sec));
+            }
+        }
+        if (shuffleEnabled && queue.size() > 1 && waveSessionId.isEmpty()) {
+            int nextIdx;
+            do {
+                nextIdx = rng.nextInt(queue.size());
+            } while (nextIdx == currentIndex);
+            currentIndex = nextIdx;
+        } else if (currentIndex + 1 < queue.size()) {
+            currentIndex++;
+        } else if (repeatMode == REPEAT_ALL || !waveSessionId.isEmpty()) {
+            currentIndex = 0;
+        } else {
+            pause();
+            return;
+        }
         startCurrent();
+    }
+
+    private void maybeRefillWave() {
+        if (waveSessionId.isEmpty() || waveRefilling) return;
+        if (queue.size() - currentIndex > 3) return;
+        waveRefilling = true;
+        final String sid = waveSessionId;
+        final String seed = waveSeed;
+        final List<String> recent = new ArrayList<>();
+        for (Track t : queue) recent.add(t.id);
+        ioExec.execute(() -> {
+            try {
+                YandexMusicApi.WaveBatch more = api.fetchNextWaveTracks(sid, recent, seed);
+                mainHandler.post(() -> {
+                    if (!more.sessionId.isEmpty()) waveSessionId = more.sessionId;
+                    if (!more.batchId.isEmpty()) waveBatchId = more.batchId;
+                    queue.addAll(more.tracks);
+                    waveRefilling = false;
+                    DiagLog.i("WAVE", "auto-refilled +" + more.tracks.size() + " tracks (total=" + queue.size() + ")");
+                });
+            } catch (Throwable t) {
+                waveRefilling = false;
+                DiagLog.w("WAVE", "auto-refill err: " + t.getMessage());
+            }
+        });
     }
 
     public void prev() {
@@ -667,10 +943,14 @@ public final class PlayerService extends Service {
     }
 
     private void enterForeground(Track track, String subtitle) {
+        enterForegroundText(track.title, subtitle);
+    }
+
+    private void enterForegroundText(String title, String subtitle) {
         Intent openIntent = new Intent(this, MainActivity.class);
         PendingIntent pi = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_UPDATE_CURRENT);
         Notification notif = new Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle(track.title)
+                .setContentTitle(title)
                 .setContentText(subtitle)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(pi)

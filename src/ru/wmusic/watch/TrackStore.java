@@ -10,18 +10,27 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * Offline-first track and storage manager.
- * Manages downloaded Yandex Music tracks, temporary streaming cache, and future local MP3s.
+ * Offline-first track & storage manager (Singleton).
+ * Handles:
+ * - Downloaded Yandex tracks grouped by playlist (filesDir/offline)
+ * - Direct local MP3/M4A/WAV/OGG/FLAC uploads from iPhone/Android/PC (filesDir/local_music)
+ * - Temporary Race-to-Idle LRU stream cache (cacheDir/stream_cache)
  */
 public final class TrackStore {
     public static final String BUILTIN_TEST_ID = "builtin_bg_test_wav";
+    public static final String GROUP_LOCAL = "Своя музыка";
+    public static final String GROUP_WAVE_OFFLINE = "Волна в дорогу";
+    public static final long MAX_LOCAL_UPLOAD_BYTES = 50L * 1024 * 1024;
 
     private static volatile TrackStore instance;
 
@@ -36,8 +45,23 @@ public final class TrackStore {
         return instance;
     }
 
+    public static final class OfflineGroup {
+        public final String title;
+        public final List<Track> tracks;
+        public final long totalBytes;
+        public final boolean isLocal;
+
+        OfflineGroup(String title, List<Track> tracks, long totalBytes, boolean isLocal) {
+            this.title = title;
+            this.tracks = tracks;
+            this.totalBytes = totalBytes;
+            this.isLocal = isLocal;
+        }
+    }
+
     private final Context ctx;
     private final File offlineDir;
+    private final File localDir;
     private final File cacheDir;
     private final File indexFile;
     private final Map<String, Track> index = new LinkedHashMap<>();
@@ -45,9 +69,11 @@ public final class TrackStore {
     public TrackStore(Context ctx) {
         this.ctx = ctx.getApplicationContext();
         this.offlineDir = new File(this.ctx.getFilesDir(), "offline");
+        this.localDir = new File(this.ctx.getFilesDir(), "local_music");
         this.cacheDir = new File(this.ctx.getCacheDir(), "stream_cache");
         this.indexFile = new File(this.ctx.getFilesDir(), "offline_index.json");
         if (!offlineDir.exists()) offlineDir.mkdirs();
+        if (!localDir.exists()) localDir.mkdirs();
         if (!cacheDir.exists()) cacheDir.mkdirs();
         loadIndex();
     }
@@ -112,7 +138,8 @@ public final class TrackStore {
     }
 
     public synchronized void registerDownloaded(Track track, File file, String playlistTitle) {
-        Track saved = track.withLocalPath(file.getAbsolutePath(), playlistTitle);
+        String group = (playlistTitle == null || playlistTitle.trim().isEmpty()) ? "Треки" : playlistTitle.trim();
+        Track saved = track.withLocalPath(file.getAbsolutePath(), group);
         index.put(saved.id, saved);
         saveIndex();
     }
@@ -131,7 +158,195 @@ public final class TrackStore {
         return deleted;
     }
 
-    // ---- Stream LRU cache (speeds up online track switching & prevents 2.4GHz Wi-Fi/BT drops) ----
+    public synchronized int deleteOfflineGroup(String groupTitle) {
+        int count = 0;
+        if (GROUP_LOCAL.equals(groupTitle)) {
+            for (File f : getLocalAudioFiles()) {
+                if (f.delete()) count++;
+            }
+            DiagLog.i("STORE", "deleteLocalGroup deleted=" + count);
+            return count;
+        }
+        for (Track t : new ArrayList<>(index.values())) {
+            if (BUILTIN_TEST_ID.equals(t.id)) continue;
+            String g = (t.playlistTitle == null || t.playlistTitle.isEmpty()) ? "Треки" : t.playlistTitle;
+            if (g.equals(groupTitle)) {
+                if (t.localPath != null) {
+                    File f = new File(t.localPath);
+                    if (f.exists() && f.delete()) count++;
+                }
+                index.remove(t.id);
+            }
+        }
+        saveIndex();
+        DiagLog.i("STORE", "deleteOfflineGroup group=" + groupTitle + " deleted=" + count);
+        return count;
+    }
+
+    public synchronized List<OfflineGroup> getOfflineGroups() {
+        Map<String, List<Track>> grouped = new LinkedHashMap<>();
+        Map<String, Long> sizes = new LinkedHashMap<>();
+
+        for (Track t : index.values()) {
+            if (BUILTIN_TEST_ID.equals(t.id) || t.localPath == null) continue;
+            File f = new File(t.localPath);
+            if (!f.exists()) continue;
+            String g = (t.playlistTitle == null || t.playlistTitle.isEmpty()) ? "Треки" : t.playlistTitle;
+            List<Track> list = grouped.get(g);
+            if (list == null) {
+                list = new ArrayList<>();
+                grouped.put(g, list);
+                sizes.put(g, 0L);
+            }
+            list.add(t);
+            sizes.put(g, sizes.get(g) + f.length());
+        }
+
+        List<OfflineGroup> out = new ArrayList<>();
+        // Local uploaded files group
+        List<Track> localTracks = getLocalTracks();
+        if (!localTracks.isEmpty()) {
+            long sz = 0L;
+            for (Track lt : localTracks) {
+                if (lt.localPath != null) sz += new File(lt.localPath).length();
+            }
+            out.add(new OfflineGroup(GROUP_LOCAL, localTracks, sz, true));
+        }
+        for (Map.Entry<String, List<Track>> e : grouped.entrySet()) {
+            out.add(new OfflineGroup(e.getKey(), e.getValue(), sizes.get(e.getKey()), false));
+        }
+        return out;
+    }
+
+    public synchronized List<Track> getAllOfflineTracks() {
+        List<Track> list = new ArrayList<>();
+        for (Track t : index.values()) {
+            if (!BUILTIN_TEST_ID.equals(t.id) && t.localPath != null && new File(t.localPath).exists()) {
+                list.add(t);
+            }
+        }
+        list.addAll(getLocalTracks());
+        return list;
+    }
+
+    // ==================== LOCAL UPLOADED MUSIC (iPhone / Android / PC) ====================
+
+    public static boolean isAllowedAudioFilename(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".wav")
+                || lower.endsWith(".ogg") || lower.endsWith(".flac") || lower.endsWith(".aac");
+    }
+
+    public static String sanitizeFilename(String raw) {
+        if (raw == null) return "track.mp3";
+        // Strip any path segments (defense against path traversal)
+        String base = raw.replace('\\', '/');
+        int slash = base.lastIndexOf('/');
+        if (slash >= 0) base = base.substring(slash + 1);
+        base = base.replaceAll("[\\p{Cntrl}/\\\\:*?\"<>|]", "_").trim();
+        while (base.startsWith(".")) base = base.substring(1);
+        if (base.isEmpty()) base = "track.mp3";
+        if (base.length() > 100) {
+            int dot = base.lastIndexOf('.');
+            String ext = dot > 0 ? base.substring(dot) : ".mp3";
+            base = base.substring(0, Math.min(90, base.length())) + ext;
+        }
+        return base;
+    }
+
+    public synchronized File saveLocalUploadedFile(String rawFilename, InputStream in, long expectedLen) throws Exception {
+        String safe = sanitizeFilename(rawFilename);
+        if (!isAllowedAudioFilename(safe)) {
+            throw new IllegalArgumentException("Поддерживаются только MP3, M4A, AAC, WAV, OGG, FLAC");
+        }
+        if (expectedLen > MAX_LOCAL_UPLOAD_BYTES) {
+            throw new IllegalArgumentException("Файл больше 50 МБ");
+        }
+        long free = getFreeSpaceBytes();
+        if (free < Math.max(20L * 1024 * 1024, expectedLen + 10L * 1024 * 1024)) {
+            throw new IllegalStateException("Недостаточно памяти на часах");
+        }
+        File dest = new File(localDir, safe);
+        // Verify canonical containment inside localDir
+        String dirCanon = localDir.getCanonicalPath() + File.separator;
+        if (!dest.getCanonicalPath().startsWith(dirCanon)) {
+            throw new SecurityException("Invalid destination path");
+        }
+        File tmp = new File(localDir, ".upload_" + System.nanoTime() + ".tmp");
+        long written = 0L;
+        try (FileOutputStream fos = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[32768];
+            int r;
+            while ((r = in.read(buf)) != -1) {
+                written += r;
+                if (written > MAX_LOCAL_UPLOAD_BYTES) {
+                    throw new IllegalArgumentException("Превышен лимит 50 МБ");
+                }
+                fos.write(buf, 0, r);
+            }
+        } catch (Throwable t) {
+            tmp.delete();
+            throw t;
+        }
+        if (written < 1024) {
+            tmp.delete();
+            throw new IllegalArgumentException("Файл пустой или повреждён");
+        }
+        if (dest.exists()) dest.delete();
+        if (!tmp.renameTo(dest)) {
+            tmp.delete();
+            throw new IllegalStateException("Не удалось сохранить файл");
+        }
+        DiagLog.i("LOCAL", "uploaded file=" + safe + " bytes=" + written);
+        return dest;
+    }
+
+    public synchronized boolean deleteLocalFileByName(String rawName) {
+        try {
+            String safe = sanitizeFilename(rawName);
+            File target = new File(localDir, safe);
+            String dirCanon = localDir.getCanonicalPath() + File.separator;
+            if (!target.getCanonicalPath().startsWith(dirCanon)) return false;
+            return target.isFile() && target.delete();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public synchronized List<File> getLocalAudioFiles() {
+        List<File> out = new ArrayList<>();
+        collectAudioFiles(localDir, out);
+        File extMusic = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "W-music");
+        collectAudioFiles(extMusic, out);
+        out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return out;
+    }
+
+    private static void collectAudioFiles(File dir, List<File> out) {
+        if (dir == null || !dir.isDirectory()) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isFile() && !f.getName().startsWith(".") && isAllowedAudioFilename(f.getName())) {
+                out.add(f);
+            }
+        }
+    }
+
+    public synchronized List<Track> getLocalTracks() {
+        List<Track> list = new ArrayList<>();
+        for (File f : getLocalAudioFiles()) {
+            String name = f.getName();
+            int dot = name.lastIndexOf('.');
+            String title = dot > 0 ? name.substring(0, dot) : name;
+            list.add(new Track("local:" + name, title, "Локальный файл", 0L,
+                    Track.SOURCE_LOCAL, f.getAbsolutePath(), GROUP_LOCAL));
+        }
+        return list;
+    }
+
+    // ==================== STREAM LRU CACHE ====================
 
     public File getCacheFileForId(String trackId) {
         String safe = trackId.replaceAll("[^A-Za-z0-9_.-]", "_");
@@ -166,39 +381,12 @@ public final class TrackStore {
         long total = 0L;
         for (File f : files) total += f.length();
         if (total <= maxBytes) return;
-        java.util.Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
         for (File f : files) {
             if (total <= maxBytes) break;
             long len = f.length();
             if (f.delete()) total -= len;
         }
-    }
-
-    public synchronized List<Track> getAllOfflineTracks() {
-        List<Track> list = new ArrayList<>();
-        for (Track t : index.values()) {
-            if (!BUILTIN_TEST_ID.equals(t.id) && t.localPath != null && new File(t.localPath).exists()) {
-                list.add(t);
-            }
-        }
-        // Also scan local Music/W-music folder if present (future companion / manual MP3 drop)
-        File extMusic = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "W-music");
-        if (extMusic.isDirectory()) {
-            File[] files = extMusic.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    String n = f.getName().toLowerCase();
-                    if (f.isFile() && (n.endsWith(".mp3") || n.endsWith(".m4a") || n.endsWith(".wav") || n.endsWith(".ogg"))) {
-                        String id = "local:" + f.getName();
-                        if (!index.containsKey(id)) {
-                            list.add(new Track(id, f.getName(), "Локальный файл", 0L,
-                                    Track.SOURCE_LOCAL, f.getAbsolutePath(), "Локальные"));
-                        }
-                    }
-                }
-            }
-        }
-        return list;
     }
 
     public synchronized int deleteAllOffline() {
@@ -229,7 +417,7 @@ public final class TrackStore {
     }
 
     public long getOfflineBytes() {
-        return dirSize(offlineDir);
+        return dirSize(offlineDir) + dirSize(localDir);
     }
 
     public long getCacheBytes() {
@@ -245,28 +433,23 @@ public final class TrackStore {
         }
     }
 
-    /**
-     * Generates a gentle 20-second stereo ambient chord loop WAV file for testing
-     * background playback with screen off on Huawei Watch 3 before/without Yandex login.
-     */
     public synchronized Track ensureBuiltInTestTrack() {
         File wav = new File(offlineDir, BUILTIN_TEST_ID + ".wav");
         if (!wav.exists() || wav.length() < 10000) {
             try {
                 generateAmbientTestWav(wav, 20);
-                DiagLog.i("STORE", "generated built-in test WAV bytes=" + wav.length());
             } catch (Throwable t) {
                 DiagLog.e("STORE", "generateAmbientTestWav failed", t);
             }
         }
-        return new Track(BUILTIN_TEST_ID, "Тест фона (Ambient Loop)", "W-music Diagnostic",
+        return new Track(BUILTIN_TEST_ID, "Тест фона (Ambient)", "W-music Diagnostic",
                 20_000L, Track.SOURCE_LOCAL, wav.getAbsolutePath(), "Тест");
     }
 
     private static void generateAmbientTestWav(File outFile, int seconds) throws Exception {
         int sampleRate = 22050;
         int numSamples = sampleRate * seconds;
-        int dataSize = numSamples * 2; // 16-bit mono
+        int dataSize = numSamples * 2;
         try (FileOutputStream fos = new FileOutputStream(outFile)) {
             byte[] header = new byte[44];
             writeStr(header, 0, "RIFF");
@@ -274,8 +457,8 @@ public final class TrackStore {
             writeStr(header, 8, "WAVE");
             writeStr(header, 12, "fmt ");
             writeIntLE(header, 16, 16);
-            writeShortLE(header, 20, 1); // PCM
-            writeShortLE(header, 22, 1); // mono
+            writeShortLE(header, 20, 1);
+            writeShortLE(header, 22, 1);
             writeIntLE(header, 24, sampleRate);
             writeIntLE(header, 28, sampleRate * 2);
             writeShortLE(header, 32, 2);
@@ -284,7 +467,6 @@ public final class TrackStore {
             writeIntLE(header, 40, dataSize);
             fos.write(header);
 
-            // Gentle chord progression (Am -> F -> C -> G) every 5s so user clearly hears audio alive
             double[][] chords = {
                     {220.0, 261.63, 329.63},
                     {174.61, 220.0, 261.63},
@@ -295,16 +477,11 @@ public final class TrackStore {
             int cPos = 0;
             for (int i = 0; i < numSamples; i++) {
                 double t = (double) i / sampleRate;
-                int chordIdx = ((int) (t / 5.0)) % chords.length;
-                double[] freqs = chords[chordIdx];
+                double[] freqs = chords[((int) (t / 5.0)) % chords.length];
                 double beatEnv = 0.7 + 0.3 * Math.sin(2.0 * Math.PI * 0.5 * t);
-                double fade = 1.0;
-                if (i < 2205) fade = i / 2205.0;
-                else if (i > numSamples - 2205) fade = (numSamples - i) / 2205.0;
+                double fade = (i < 2205) ? (i / 2205.0) : (i > numSamples - 2205 ? (numSamples - i) / 2205.0 : 1.0);
                 double val = 0.0;
-                for (double f : freqs) {
-                    val += Math.sin(2.0 * Math.PI * f * t);
-                }
+                for (double f : freqs) val += Math.sin(2.0 * Math.PI * f * t);
                 short s = (short) (val / freqs.length * 9000.0 * beatEnv * fade);
                 chunk[cPos++] = (byte) (s & 0xFF);
                 chunk[cPos++] = (byte) ((s >>> 8) & 0xFF);
@@ -338,9 +515,7 @@ public final class TrackStore {
         long total = 0L;
         File[] files = dir.listFiles();
         if (files == null) return 0L;
-        for (File f : files) {
-            total += f.isDirectory() ? dirSize(f) : f.length();
-        }
+        for (File f : files) total += f.isDirectory() ? dirSize(f) : f.length();
         return total;
     }
 
