@@ -95,6 +95,7 @@
         <a href="#install" data-i="nav_install">Установка</a>
         <a href="#devices" data-i="nav_devices">Часы</a>
         <a href="#security" data-i="nav_sec">Безопасность</a>
+        <a href="https://github.com/ortailss/w-music/issues" target="_blank" rel="noopener">GitHub / Issues ↗</a>
       </div>
       <div class="lang-bar">
         <button class="lang-btn" data-lang="ru" onclick="setLang('ru')">RU</button>
@@ -298,16 +299,21 @@
     </div>
   </section>
 
-  <footer data-i="footer">
-    Авторизация и загрузка треков происходят напрямую с официальных серверов выбранных сервисов по HTTPS.
-    W-music — независимый проект с открытым исходным кодом, созданный энтузиастами. Проект не связан с ООО «Яндекс» (Яндекс Музыка), SoundCloud и Huawei; все товарные знаки принадлежат их правообладателям.
+  <footer>
+    <div style="margin-bottom:8px">
+      <a href="https://github.com/ortailss/w-music" target="_blank" rel="noopener">GitHub</a> &nbsp;•&nbsp;
+      <a href="https://github.com/ortailss/w-music/releases/latest" target="_blank" rel="noopener">Releases</a> &nbsp;•&nbsp;
+      <a href="https://github.com/ortailss/w-music/issues" target="_blank" rel="noopener" data-i="issues_link">Вопросы, баги и идеи (Issues) ↗</a>
+    </div>
+    <span data-i="footer">Авторизация и загрузка треков происходят напрямую с официальных серверов выбранных сервисов по HTTPS.
+    W-music — независимый проект с открытым исходным кодом, созданный энтузиастами. Проект не связан с ООО «Яндекс» (Яндекс Музыка), SoundCloud и Huawei; все товарные знаки принадлежат их правообладателям.</span>
   </footer>
 </div>
 <script>
 const I18N = {
   ru: {
     nav_sources:"Источники", nav_install:"Установка", nav_devices:"Часы", nav_sec:"Безопасность",
-    badge:"v1.2.0 • ~165 КБ • 5 языков • Без Google-сервисов",
+    badge:"v1.2.3 • ~169 КБ • 5 языков • Без Google-сервисов",
     hero_h1:"Автономная музыка на часах — без телефона и сети",
     hero_lead:"Лёгкий мультистриминговый плеер для Huawei Watch 3 / 4 и Wear OS: Яндекс Музыка, Navidrome / Subsonic, SoundCloud и загрузка своих MP3 с любого устройства по Wi-Fi QR.",
     cta_install:"Установить за 2 минуты", cta_apk:"Скачать W-music.apk ↗",
@@ -335,11 +341,12 @@ const I18N = {
     sec_1:"Все публичные сервисы (Яндекс, SoundCloud, GitHub) работают строго по HTTPS. Никакой телеметрии и автовыгрузки логов по умолчанию.",
     sec_2:"Встроенный Wi-Fi сервер работает только на экране загрузки, сам отключается через 10 минут простоя, принимает только локальную сеть и требует случайный одноразовый токен из QR.",
     sec_3:"allowBackup=\"false\" защищает токены от ADB-бэкапа. Весь исходный код открыт на GitHub и собирается чистым Android SDK за 2 секунды.",
+    issues_link:"Вопросы, баги и идеи (Issues) ↗",
     footer:"Авторизация и загрузка треков происходят напрямую с официальных серверов выбранных сервисов по HTTPS. W-music — независимый проект с открытым исходным кодом, созданный энтузиастами. Проект не связан с ООО «Яндекс» (Яндекс Музыка), SoundCloud и Huawei; все товарные знаки принадлежат их правообладателям."
   },
   en: {
     nav_sources:"Sources", nav_install:"Install", nav_devices:"Watches", nav_sec:"Security",
-    badge:"v1.1.0 • ~150 KB • 5 Languages • Zero GMS",
+    badge:"v1.2.3 • ~169 KB • 5 Languages • Zero GMS",
     hero_h1:"Standalone offline music on your wrist — no phone required",
     hero_lead:"Ultra-lightweight multi-source player for Huawei Watch 3 / 4 & Wear OS: Yandex Music, Navidrome / Subsonic, SoundCloud, and browser Wi-Fi MP3 transfer via QR.",
     cta_install:"Install in 2 minutes", cta_apk:"Download W-music.apk ↗",
@@ -367,11 +374,12 @@ const I18N = {
     sec_1:"All public streaming/auth domains strictly enforce HTTPS. Zero telemetry and log upload is OFF by default.",
     sec_2:"Built-in Wi-Fi upload server runs only while open (auto-stops after 10 min idle), restricts to private LAN, requires a random 8-char QR token, and blocks path traversal.",
     sec_3:"allowBackup=\"false\" protects tokens from ADB backup extraction. 100% open source and compiles with pure Android SDK in 2 seconds.",
+    issues_link:"Feedback, Bugs & Ideas (Issues) ↗",
     footer:"Authentication and downloads connect directly to official service servers over HTTPS. W-music is an independent open-source community project and is not affiliated with Yandex, SoundCloud, or Huawei."
   },
   zh: {
     nav_sources:"音乐源", nav_install:"安装", nav_devices:"支持型号", nav_sec:"安全",
-    badge:"v1.1.0 • ~150 KB • 5 种语言 • 无需 GMS",
+    badge:"v1.2.3 • ~169 KB • 5 种语言 • 无需 GMS",
     hero_h1:"手表独立离线音乐播放器 — 无需手机与网络",
     hero_lead:"专为华为 Watch 3/4 (HarmonyOS) 与 Wear OS 打造的轻量播放器：支持 Yandex 音乐、Navidrome / Subsonic、SoundCloud 及 Wi-Fi 扫码传本地 MP3。",
     cta_install:"2 分钟快速安装", cta_apk:"下载 W-music.apk ↗",
@@ -398,11 +406,12 @@ const I18N = {
     sec_1:"所有公共服务强制 HTTPS，默认关闭任何日志上传，无追踪器。",
     sec_2:"Wi-Fi 传歌仅在打开时运行（10 分钟无操作自动关闭），仅限局域网并需随机 QR 令牌。",
     sec_3:"allowBackup=\"false\" 防止 ADB 备份导出令牌，完全开源。",
+    issues_link:"反馈与建议 (Issues) ↗",
     footer:"W-music 是独立的开源社区项目，与 Yandex、SoundCloud 及华为无任何关联。"
   },
   es: {
     nav_sources:"Fuentes", nav_install:"Instalar", nav_devices:"Relojes", nav_sec:"Seguridad",
-    badge:"v1.1.0 • ~150 KB • 5 idiomas • Sin GMS",
+    badge:"v1.2.3 • ~169 KB • 5 idiomas • Sin GMS",
     hero_h1:"Música offline independiente en tu reloj — sin teléfono",
     hero_lead:"Reproductor ultraligero para Huawei Watch 3/4 y Wear OS: Yandex Music, Navidrome / Subsonic, SoundCloud y subida de MP3 por Wi-Fi QR.",
     cta_install:"Instalar en 2 minutos", cta_apk:"Descargar W-music.apk ↗",
@@ -429,11 +438,12 @@ const I18N = {
     sec_1:"HTTPS estricto en todos los servicios públicos. Sin telemetría.",
     sec_2:"El servidor Wi-Fi solo funciona en pantalla activa (se apaga tras 10 min) con token QR de un solo uso.",
     sec_3:"allowBackup=\"false\" protege tus tokens. 100% código abierto.",
+    issues_link:"Errores e ideas (Issues) ↗",
     footer:"W-music es un proyecto open-source independiente y no está afiliado con Yandex, SoundCloud ni Huawei."
   },
   de: {
     nav_sources:"Quellen", nav_install:"Installation", nav_devices:"Uhren", nav_sec:"Sicherheit",
-    badge:"v1.1.0 • ~150 KB • 5 Sprachen • Ohne GMS",
+    badge:"v1.2.3 • ~169 KB • 5 Sprachen • Ohne GMS",
     hero_h1:"Autarke Offline-Musik auf deiner Uhr — ganz ohne Handy",
     hero_lead:"Ultraleichter Multi-Source-Player für Huawei Watch 3/4 & Wear OS: Yandex Music, Navidrome / Subsonic, SoundCloud und lokaler Wi-Fi MP3-Upload per QR.",
     cta_install:"In 2 Minuten installieren", cta_apk:"W-music.apk laden ↗",
@@ -460,6 +470,7 @@ const I18N = {
     sec_1:"Striktes HTTPS für alle öffentlichen Dienste. Keine Telemetrie.",
     sec_2:"WLAN-Upload läuft nur bei geöffnetem Bildschirm (Auto-Stopp nach 10 Min.) mit zufälligem QR-Token.",
     sec_3:"allowBackup=\"false\" schützt Tokens vor ADB-Backups. 100% Open Source.",
+    issues_link:"Feedback & Fehler melden (Issues) ↗",
     footer:"W-music ist ein unabhängiges Open-Source-Projekt und steht in keiner Verbindung zu Yandex, SoundCloud oder Huawei."
   }
 };

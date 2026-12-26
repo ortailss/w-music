@@ -6,7 +6,15 @@
 
 **[English](README.md)** | **Русский**
 
-Ультралёгкий (**~150 КБ APK**) автономный плеер без Google-сервисов для **Huawei Watch 3 / 4** (HarmonyOS 2–4) и **Wear OS** с интерфейсом под круглый AMOLED-экран 466×466.
+[![Сайт и инструкция](https://img.shields.io/badge/Сайт_и_инструкция-ortailss.github.io-2ee58c?style=for-the-badge)](https://ortailss.github.io/w-music/)
+[![Последний релиз](https://img.shields.io/github/v/release/ortailss/w-music?label=Релиз&color=56a8ff&style=for-the-badge)](https://github.com/ortailss/w-music/releases/latest)
+[![Issues](https://img.shields.io/github/issues/ortailss/w-music?label=Вопросы_и_идеи&color=ffb433&style=for-the-badge)](https://github.com/ortailss/w-music/issues)
+
+Ультралёгкий (**~169 КБ APK**) автономный плеер без Google-сервисов для **Huawei Watch 3 / 4** (HarmonyOS 2–4) и **Wear OS** с интерфейсом под круглый AMOLED-экран 466×466.
+
+👉 **Пошаговая инструкция (Windows · macOS · Linux · iPhone · Android):** **[https://ortailss.github.io/w-music/](https://ortailss.github.io/w-music/)**
+
+---
 
 ## Поддерживаемые источники музыки (переключение внутри приложения)
 - **Яндекс Музыка** — вход по QR через Яндекс Паспорт (открывается Яндекс Go / Музыка в 1 тап), полные плейлисты, лайки/дизлайки, бесконечная **«Моя волна»** с настроениями и колесом **«Волна в дорогу»** (5–100 треков).
@@ -14,10 +22,11 @@
 - **SoundCloud** — подключение профиля по QR, лайки/треки/плейлисты и офлайн-скачивание.
 - **Свои MP3 / M4A / AAC / WAV / OGG / FLAC** — встроенный защищённый Wi-Fi загрузчик по QR-коду с одноразовым токеном (работает с iPhone Safari, Android Chrome, Windows/macOS/Linux без установки компаньона).
 
-## Возможности (v1.1.0)
+## Возможности (v1.2.3)
 - **5 языков с мгновенным переключением прямо на часах:** Русский, English, 简体中文, Español, Deutsch (+ Авто).
-- **Настоящий часовой UI:** круговая дуга прогресса по краю экрана, свайп-назад, коронка громкости, векторные кнопки, Shuffle и Repeat.
-- **Стабильный фон на HarmonyOS и Wear OS:** `ForegroundService` (`mediaPlayback`), нативный виджет часов, пробуждение с кнопки Bluetooth-наушников после паузы (`MediaButtonReceiver`, 0% разряда в простое), Race-to-Idle кэш с предзагрузкой 2 треков и приоритет воспроизведения над фоновой закачкой.
+- **Обновление прямо с часов** — проверка и установка новых версий с GitHub Releases прямо в настройках W-music с криптографической проверкой подписи SHA-256 (на Huawei Watch 3/4 через локальный ADB, на Wear OS через PackageInstaller).
+- **Настоящий часовой UI** — круговая дуга прогресса по краю экрана, свайп-назад, коронка громкости, векторные кнопки, Shuffle и Repeat.
+- **Стабильный фон на HarmonyOS и Wear OS** — `ForegroundService` (`mediaPlayback`), нативный виджет часов, пробуждение с кнопки Bluetooth-наушников после паузы (`MediaButtonReceiver`, 0% разряда в простое), Race-to-Idle кэш с предзагрузкой 2 треков и приоритет воспроизведения над фоновой закачкой.
 
 ## Установка в 1 команду (без Bugjaeger и доустановки программ)
 
@@ -33,6 +42,18 @@
   ```sh
   python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"
   ```
+
+---
+
+## Идеи, баги и обратная связь
+
+Нашли баг, проверили на другой модели часов или есть идея, как сделать **W-music** ещё удобнее?
+Смело открывайте **[Issue](https://github.com/ortailss/w-music/issues)**!
+
+Если сообщаете о проблеме, пожалуйста, укажите:
+1. Модель часов и версию прошивки (например, `Huawei Watch 3, HarmonyOS 3.0` или `Galaxy Watch 6, Wear OS 5`).
+2. Какой сервис музыки был выбран (Яндекс Музыка / Navidrome / SoundCloud / локальные MP3).
+3. Что именно произошло (текст ошибки или фото экрана часов).
 
 ---
 

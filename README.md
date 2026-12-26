@@ -8,19 +8,25 @@
 
 [![Website & Install Guide](https://img.shields.io/badge/Website_&_Install-ortailss.github.io-2ee58c?style=for-the-badge)](https://ortailss.github.io/w-music/)
 [![Latest Release](https://img.shields.io/github/v/release/ortailss/w-music?label=Release&color=56a8ff&style=for-the-badge)](https://github.com/ortailss/w-music/releases/latest)
+[![Issues](https://img.shields.io/github/issues/ortailss/w-music?label=Bugs_&_Ideas&color=ffb433&style=for-the-badge)](https://github.com/ortailss/w-music/issues)
 
-Ultra-lightweight (**~150 KB APK**), GMS-free, offline-first music player purpose-built for **Huawei Watch 3 / 4** (HarmonyOS 2–4) and **Wear OS** round AMOLED screens (466×466).
+Ultra-lightweight (**~169 KB APK**), GMS-free, offline-first music player purpose-built for **Huawei Watch 3 / 4** (HarmonyOS 2–4) and **Wear OS** round AMOLED screens (466×466).
+
+👉 **Step-by-step install guide (Windows · macOS · Linux · iPhone · Android):** **[https://ortailss.github.io/w-music/](https://ortailss.github.io/w-music/)**
+
+---
 
 ## Supported Music Sources (Switchable In-App)
 - **Yandex Music** — 1-tap QR login via Yandex Passport (opens Yandex Go / Yandex Music on phone), playlists, likes/dislikes, infinite **My Wave** with mood presets & finger-drag **Offline Wave** count picker (5–100 tracks).
-- **Navidrome / Subsonic / OpenSubsonic** — connect any self-hosted server via phone/PC QR form (salted MD5 auth, zero DRM), playlists, Starred, Random Mix, full offline downloads.
-- **SoundCloud** — connect your profile via QR, browse likes/tracks/playlists, stream & download offline.
+- **Navidrome / Subsonic / OpenSubsonic** — connect any self-hosted server via phone/PC QR form (salted MD5 auth, zero DRM), playlists, Starred, Random Mix & full offline downloads.
+- **SoundCloud** — link your profile via QR, browse likes/tracks/playlists, stream & download offline.
 - **Local MP3 / M4A / AAC / WAV / OGG / FLAC** — built-in token-protected Wi-Fi transfer server via QR code (works from iPhone Safari, Android Chrome, Windows/macOS/Linux browsers — no companion app needed).
 
-## Key Features (v1.1.0)
+## Key Features (v1.2.3)
 - **5 Built-in Languages** with instant in-app switching: **English, Русский, 简体中文, Español, Deutsch** (+ Auto system locale).
-- **True Watch UX**: circular perimeter progress arc, native left-to-right swipe-back, rotary crown volume & list scrolling, crisp vector icons, Shuffle & Repeat.
-- **Rock-Solid Background Playback on HarmonyOS & Wear OS**: `ForegroundService` (`mediaPlayback`) + `MediaSession` (native watch widget & headset buttons) + `MediaButtonReceiver` (wakes player from Bluetooth headphones after long pause at 0% idle drain) + Race-to-Idle stream cache (prevents 2.4 GHz Wi-Fi/BT dropouts).
+- **In-App Self-Updates** — check & install new versions straight from the watch via GitHub Releases with SHA-256 signing certificate verification (works on Huawei Watch 3/4 via local ADB and on Wear OS via PackageInstaller).
+- **True Watch UX** — circular perimeter progress arc, native left-to-right swipe-back, rotary crown volume & scrolling, unified vector icons, Shuffle & Repeat.
+- **Rock-Solid Background Playback** — `ForegroundService` (`mediaPlayback`) + `MediaSession` (native watch widget & headset buttons) + `MediaButtonReceiver` (wakes player from Bluetooth headphones after pause at 0% idle drain) + Race-to-Idle stream cache.
 
 ## 1-Line Installation (Zero Pre-Installed Tools)
 
@@ -46,4 +52,16 @@ Pure Android SDK (`aapt2` + `javac` + `d8` + `zipalign` + `apksigner`), zero Gra
 
 ---
 
-*W-music is an independent open-source project and is not affiliated with Yandex, SoundCloud, or Huawei.*
+## Ideas, Bugs & Feedback
+
+Found a bug, tested W-music on another watch model, or have a feature idea?
+Feel free to open an **[Issue](https://github.com/ortailss/w-music/issues)**!
+
+When reporting a bug, please include:
+1. Watch model & OS version (e.g. `Huawei Watch 3 Pro, HarmonyOS 3.0` or `Galaxy Watch 6, Wear OS 5`).
+2. Active music source (Yandex Music / Navidrome / SoundCloud / Local MP3).
+3. What happened (error text or photo of the watch screen).
+
+---
+
+*W-music is an independent open-source community project and is not affiliated with Yandex, SoundCloud, or Huawei.*
