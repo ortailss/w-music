@@ -6,7 +6,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -93,7 +97,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private TextView playerArtistView;
     private TextView playerTimeView;
     private TextView playerStatusView;
-    private TextView playerPlayBtn;
+    private VectorIconBtn playerPlayBtn;
     private TextView playerVolView;
     private final Runnable playerTicker = new Runnable() {
         @Override
@@ -576,18 +580,18 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerTimeView.setPadding(0, dp(4), 0, dp(8));
         col.addView(playerTimeView);
 
-        // Main transport controls: [⏮]  [ ▶ / ⏸ ]  [⏭]
+        // Main transport controls: [Prev]  [Play/Pause]  [Next] — crisp vector icons, zero emoji mismatch
         LinearLayout ctrl = new LinearLayout(this);
         ctrl.setOrientation(LinearLayout.HORIZONTAL);
         ctrl.setGravity(Gravity.CENTER);
 
-        TextView prevBtn = makeCircleBtn("⏮", dp(44), C_CARD, C_TEXT, v -> {
+        VectorIconBtn prevBtn = new VectorIconBtn(this, IconType.PREV, C_CARD, C_TEXT, v -> {
             if (player != null) player.prev();
         });
-        playerPlayBtn = makeCircleBtn("▶", dp(60), C_ACCENT, C_BG, v -> {
+        playerPlayBtn = new VectorIconBtn(this, IconType.PLAY, C_ACCENT, C_BG, v -> {
             if (player != null) player.togglePlayPause();
         });
-        TextView nextBtn = makeCircleBtn("⏭", dp(44), C_CARD, C_TEXT, v -> {
+        VectorIconBtn nextBtn = new VectorIconBtn(this, IconType.NEXT, C_CARD, C_TEXT, v -> {
             if (player != null) player.next();
         });
 
@@ -598,14 +602,14 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         ctrl.addView(nextBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         col.addView(ctrl);
 
-        // Bottom row: [Vol-] [♥] [Vol+]
+        // Bottom row: [Vol-] [Heart] [Vol+]
         LinearLayout bot = new LinearLayout(this);
         bot.setOrientation(LinearLayout.HORIZONTAL);
         bot.setGravity(Gravity.CENTER);
         bot.setPadding(0, dp(10), 0, 0);
 
-        TextView volDown = makeCircleBtn("−", dp(38), C_CARD, C_TEXT, v -> stepVolume(-1));
-        TextView likeBtn = makeCircleBtn("♥", dp(38), C_CARD, C_YELLOW, v -> {
+        VectorIconBtn volDown = new VectorIconBtn(this, IconType.MINUS, C_CARD, C_TEXT, v -> stepVolume(-1));
+        VectorIconBtn likeBtn = new VectorIconBtn(this, IconType.HEART, C_CARD, C_YELLOW, v -> {
             Track active = player != null ? player.getCurrentTrack() : null;
             if (active != null && Track.SOURCE_YANDEX.equals(active.source) && auth.isLoggedIn()) {
                 netExec.execute(() -> {
@@ -618,7 +622,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                 });
             }
         });
-        TextView volUp = makeCircleBtn("+", dp(38), C_CARD, C_TEXT, v -> stepVolume(1));
+        VectorIconBtn volUp = new VectorIconBtn(this, IconType.PLUS, C_CARD, C_TEXT, v -> stepVolume(1));
 
         LinearLayout.LayoutParams midSmall = new LinearLayout.LayoutParams(dp(38), dp(38));
         midSmall.setMargins(dp(14), 0, dp(14), 0);
@@ -677,7 +681,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private void updatePlayerLiveViews() {
         if (player == null) return;
         if (playerPlayBtn != null) {
-            playerPlayBtn.setText(player.isPlaying() ? "⏸" : "▶");
+            playerPlayBtn.setIconType(player.isPlaying() ? IconType.PAUSE : IconType.PLAY);
         }
         if (playerStatusView != null) {
             playerStatusView.setText(player.isOfflineCurrent() ? "● ОФЛАЙН" : "● " + player.getStatusText().toUpperCase(Locale.ROOT));
@@ -1043,19 +1047,117 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         return tv;
     }
 
-    private TextView makeCircleBtn(String label, int sizePx, int bgColor, int fgColor, View.OnClickListener click) {
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizePx > dp(50) ? 22 : 16);
-        tv.setTypeface(null, Typeface.BOLD);
-        tv.setTextColor(fgColor);
-        tv.setGravity(Gravity.CENTER);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(bgColor);
-        tv.setBackground(bg);
-        tv.setOnClickListener(click);
-        return tv;
+    private enum IconType { PLAY, PAUSE, PREV, NEXT, MINUS, PLUS, HEART }
+
+    /**
+     * Crisp anti-aliased circular vector icon button (no inconsistent Android color emoji).
+     */
+    private static final class VectorIconBtn extends View {
+        private IconType type;
+        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final RectF rect = new RectF();
+
+        VectorIconBtn(Context ctx, IconType type, int bgColor, int fgColor, OnClickListener click) {
+            super(ctx);
+            this.type = type;
+            bgPaint.setStyle(Paint.Style.FILL);
+            bgPaint.setColor(bgColor);
+            fgPaint.setStyle(Paint.Style.FILL);
+            fgPaint.setColor(fgColor);
+            fgPaint.setStrokeCap(Paint.Cap.ROUND);
+            fgPaint.setStrokeJoin(Paint.Join.ROUND);
+            setClickable(true);
+            setOnClickListener(click);
+        }
+
+        void setIconType(IconType t) {
+            if (this.type != t) {
+                this.type = t;
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth();
+            float h = getHeight();
+            float cx = w * 0.5f;
+            float cy = h * 0.5f;
+            float r = Math.min(w, h) * 0.5f;
+            c.drawCircle(cx, cy, r, bgPaint);
+
+            float s = r * 0.44f; // glyph half-size
+            fgPaint.setStyle(Paint.Style.FILL);
+            path.reset();
+
+            switch (type) {
+                case PLAY: {
+                    float ox = s * 0.14f; // optical centering inside circle
+                    path.moveTo(cx - s * 0.65f + ox, cy - s * 0.92f);
+                    path.lineTo(cx + s * 0.92f + ox, cy);
+                    path.lineTo(cx - s * 0.65f + ox, cy + s * 0.92f);
+                    path.close();
+                    c.drawPath(path, fgPaint);
+                    break;
+                }
+                case PAUSE: {
+                    float bw = s * 0.46f;
+                    float gap = s * 0.24f;
+                    float rad = bw * 0.35f;
+                    rect.set(cx - gap - bw, cy - s * 0.88f, cx - gap, cy + s * 0.88f);
+                    c.drawRoundRect(rect, rad, rad, fgPaint);
+                    rect.set(cx + gap, cy - s * 0.88f, cx + gap + bw, cy + s * 0.88f);
+                    c.drawRoundRect(rect, rad, rad, fgPaint);
+                    break;
+                }
+                case PREV: {
+                    float barW = s * 0.28f;
+                    rect.set(cx - s * 0.82f, cy - s * 0.72f, cx - s * 0.82f + barW, cy + s * 0.72f);
+                    c.drawRoundRect(rect, barW * 0.4f, barW * 0.4f, fgPaint);
+                    path.moveTo(cx + s * 0.80f, cy - s * 0.72f);
+                    path.lineTo(cx - s * 0.36f, cy);
+                    path.lineTo(cx + s * 0.80f, cy + s * 0.72f);
+                    path.close();
+                    c.drawPath(path, fgPaint);
+                    break;
+                }
+                case NEXT: {
+                    float barW = s * 0.28f;
+                    rect.set(cx + s * 0.82f - barW, cy - s * 0.72f, cx + s * 0.82f, cy + s * 0.72f);
+                    c.drawRoundRect(rect, barW * 0.4f, barW * 0.4f, fgPaint);
+                    path.moveTo(cx - s * 0.80f, cy - s * 0.72f);
+                    path.lineTo(cx + s * 0.36f, cy);
+                    path.lineTo(cx - s * 0.80f, cy + s * 0.72f);
+                    path.close();
+                    c.drawPath(path, fgPaint);
+                    break;
+                }
+                case MINUS: {
+                    fgPaint.setStyle(Paint.Style.STROKE);
+                    fgPaint.setStrokeWidth(s * 0.36f);
+                    c.drawLine(cx - s * 0.72f, cy, cx + s * 0.72f, cy, fgPaint);
+                    break;
+                }
+                case PLUS: {
+                    fgPaint.setStyle(Paint.Style.STROKE);
+                    fgPaint.setStrokeWidth(s * 0.36f);
+                    c.drawLine(cx - s * 0.72f, cy, cx + s * 0.72f, cy, fgPaint);
+                    c.drawLine(cx, cy - s * 0.72f, cx, cy + s * 0.72f, fgPaint);
+                    break;
+                }
+                case HEART: {
+                    float hs = s * 0.92f;
+                    path.moveTo(cx, cy + hs * 0.78f);
+                    path.cubicTo(cx - hs * 1.15f, cy + hs * 0.05f, cx - hs * 1.05f, cy - hs * 0.92f, cx, cy - hs * 0.30f);
+                    path.cubicTo(cx + hs * 1.05f, cy - hs * 0.92f, cx + hs * 1.15f, cy + hs * 0.05f, cx, cy + hs * 0.78f);
+                    path.close();
+                    c.drawPath(path, fgPaint);
+                    break;
+                }
+            }
+        }
     }
 
     private TextView makeMutedNote(String text) {
