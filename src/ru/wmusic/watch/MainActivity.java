@@ -1,0 +1,976 @@
+package ru.wmusic.watch;
+
+import android.app.Activity;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * W-music Watch UI — purpose-built for round 466x466 AMOLED screens (Huawei Watch 3/4 & Wear OS).
+ * Offline-first: Downloaded music & playlists at the top, Passport Magic QR login, Player & Diagnostics.
+ */
+public final class MainActivity extends Activity implements PlayerService.StateListener {
+
+    private enum Screen { HOME, OFFLINE, PLAYLISTS, TRACKS, PLAYER, QR_AUTH, STORAGE }
+
+    private static final int C_BG = 0xFF000000;
+    private static final int C_CARD = 0xFF1A1D24;
+    private static final int C_ACCENT = 0xFF2EE58C;
+    private static final int C_ACCENT_DARK = 0xFF103826;
+    private static final int C_YELLOW = 0xFFFFCC00;
+    private static final int C_TEXT = 0xFFFFFFFF;
+    private static final int C_MUTED = 0xFF98A2B3;
+    private static final int C_DANGER = 0xFF5C1E26;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService netExec = Executors.newCachedThreadPool();
+
+    private YandexAuth auth;
+    private YandexMusicApi api;
+    private TrackStore store;
+    private PlayerService player;
+    private boolean bound = false;
+
+    private FrameLayout root;
+    private Screen currentScreen = Screen.HOME;
+    private final List<Screen> backStack = new ArrayList<>();
+
+    // Cached UI state
+    private List<Track.Playlist> cachedPlaylists = new ArrayList<>();
+    private List<Track> currentTrackList = new ArrayList<>();
+    private String currentListTitle = "";
+    private boolean prefer320 = false;
+    private volatile boolean downloading = false;
+    private volatile String downloadProgressText = "";
+
+    // QR polling state
+    private volatile boolean qrCancelled = false;
+    private boolean qrDeviceMode = false;
+
+    // Player live progress ticker
+    private TextView playerTimeView;
+    private TextView playerStatusView;
+    private TextView playerPlayBtn;
+    private TextView playerVolView;
+    private final Runnable playerTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (currentScreen == Screen.PLAYER && player != null) {
+                updatePlayerLiveViews();
+                ui.postDelayed(this, 1000L);
+            }
+        }
+    };
+
+    private final ServiceConnection svcConn = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            player = ((PlayerService.LocalBinder) service).getService();
+            player.setListener(MainActivity.this);
+            player.setPrefer320(prefer320);
+            bound = true;
+            if (currentScreen == Screen.HOME || currentScreen == Screen.PLAYER) {
+                render();
+            }
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            bound = false;
+            player = null;
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        DiagLog.init(this);
+        DiagLog.i("UI", "MainActivity onCreate");
+
+        auth = new YandexAuth(this);
+        api = new YandexMusicApi(auth);
+        store = new TrackStore(this);
+
+        root = new FrameLayout(this);
+        root.setBackgroundColor(C_BG);
+        setContentView(root);
+
+        Intent svc = new Intent(this, PlayerService.class);
+        bindService(svc, svcConn, Context.BIND_AUTO_CREATE);
+
+        render();
+        DiagLog.scheduleAutoUpload(false);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (currentScreen == Screen.PLAYER) {
+            ui.removeCallbacks(playerTicker);
+            ui.post(playerTicker);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        ui.removeCallbacks(playerTicker);
+    }
+
+    @Override
+    protected void onDestroy() {
+        qrCancelled = true;
+        ui.removeCallbacks(playerTicker);
+        if (bound) {
+            if (player != null) player.setListener(null);
+            unbindService(svcConn);
+            bound = false;
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        qrCancelled = true;
+        restoreNormalScreen();
+        if (!backStack.isEmpty()) {
+            currentScreen = backStack.remove(backStack.size() - 1);
+            render();
+        } else if (currentScreen != Screen.HOME) {
+            currentScreen = Screen.HOME;
+            render();
+        } else {
+            moveTaskToBack(true); // Keep player alive in background!
+        }
+    }
+
+    @Override
+    public void onPlayerStateChanged() {
+        if (currentScreen == Screen.PLAYER) {
+            render();
+        } else if (currentScreen == Screen.HOME) {
+            render();
+        }
+    }
+
+    private void navigateTo(Screen next) {
+        qrCancelled = true;
+        restoreNormalScreen();
+        if (currentScreen != next) {
+            backStack.add(currentScreen);
+            currentScreen = next;
+        }
+        render();
+    }
+
+    private void render() {
+        ui.removeCallbacks(playerTicker);
+        root.removeAllViews();
+        switch (currentScreen) {
+            case HOME: renderHome(); break;
+            case OFFLINE: renderOffline(); break;
+            case PLAYLISTS: renderPlaylists(); break;
+            case TRACKS: renderTracks(); break;
+            case PLAYER: renderPlayer(); break;
+            case QR_AUTH: renderQrAuth(); break;
+            case STORAGE: renderStorage(); break;
+        }
+    }
+
+    // ==================== 1. HOME (OFFLINE-FIRST) ====================
+
+    private void renderHome() {
+        ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        sv.addView(col);
+
+        // Header
+        TextView title = makeHeader("W-music");
+        col.addView(title);
+
+        // Mini Now Playing bar if active
+        if (player != null && player.getCurrentTrack() != null) {
+            Track cur = player.getCurrentTrack();
+            String icon = player.isPlaying() ? "▶ " : "⏸ ";
+            col.addView(makePill(icon + cur.title,
+                    cur.artist + " • " + player.getStatusText(),
+                    C_ACCENT_DARK, C_ACCENT, v -> navigateTo(Screen.PLAYER)));
+        }
+
+        // Download progress banner
+        if (downloading && !downloadProgressText.isEmpty()) {
+            col.addView(makePill("⬇ Скачивание...", downloadProgressText, 0xFF1F2A38, C_YELLOW, null));
+        }
+
+        // 1) OFFLINE FIRST!
+        List<Track> offline = store.getAllOfflineTracks();
+        long offMb = store.getOfflineBytes() / (1024 * 1024);
+        col.addView(makePill("📥 Скачанное",
+                offline.size() + " треков • " + offMb + " МБ (без сети)",
+                C_ACCENT_DARK, C_TEXT, v -> navigateTo(Screen.OFFLINE)));
+
+        // 2) Playlists & Likes
+        if (auth.isLoggedIn()) {
+            String sub = auth.getLogin().isEmpty() ? "Плейлисты и Любимое" : auth.getLogin();
+            col.addView(makePill("🎵 Плейлисты", sub, C_CARD, C_TEXT, v -> openPlaylists()));
+            col.addView(makePill("🌊 Моя волна", "Бесконечный поток (сеть)", C_CARD, C_YELLOW, v -> launchMyWave()));
+        } else {
+            col.addView(makePill("🔐 Войти по QR", "Яндекс Go / Музыка (1 тап)", 0xFF2B240D, C_YELLOW, v -> {
+                qrDeviceMode = false;
+                navigateTo(Screen.QR_AUTH);
+            }));
+        }
+
+        // 4) Storage, Test & Logs
+        long freeMb = store.getFreeSpaceBytes() / (1024 * 1024);
+        col.addView(makePill("💾 Память и тест",
+                "Свободно " + freeMb + " МБ • Логи",
+                C_CARD, C_MUTED, v -> navigateTo(Screen.STORAGE)));
+
+        root.addView(sv);
+        enableCrownScroll(sv);
+    }
+
+    // ==================== 2. OFFLINE SCREEN ====================
+
+    private void renderOffline() {
+        ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        sv.addView(col);
+
+        col.addView(makeHeader("Скачанное"));
+        List<Track> offline = store.getAllOfflineTracks();
+
+        if (offline.isEmpty()) {
+            col.addView(makeMutedNote("Пока пусто.\nВойдите по QR и скачайте плейлист, или запустите тест фона ниже."));
+            col.addView(makePill("🎧 Тест фона (офлайн WAV)",
+                    "Запустит цикл 20с для проверки Watch 3",
+                    C_ACCENT_DARK, C_ACCENT, v -> startBuiltInBgTest()));
+        } else {
+            col.addView(makePill("▶ Играть всё (" + offline.size() + ")",
+                    "Полностью без интернета",
+                    C_ACCENT_DARK, C_ACCENT, v -> {
+                        if (player != null) {
+                            player.playQueue(offline, 0, false);
+                            navigateTo(Screen.PLAYER);
+                        }
+                    }));
+            for (int i = 0; i < offline.size(); i++) {
+                final int idx = i;
+                Track t = offline.get(i);
+                col.addView(makePill(t.title, t.artist, C_CARD, C_TEXT, v -> {
+                    if (player != null) {
+                        player.playQueue(offline, idx, false);
+                        navigateTo(Screen.PLAYER);
+                    }
+                }));
+            }
+        }
+        col.addView(makeSmallBtn("← Назад", C_CARD, v -> onBackPressed()));
+        root.addView(sv);
+        enableCrownScroll(sv);
+    }
+
+    // ==================== 3. PLAYLISTS ====================
+
+    private void openPlaylists() {
+        navigateTo(Screen.PLAYLISTS);
+        if (cachedPlaylists.isEmpty()) {
+            reloadPlaylists();
+        }
+    }
+
+    private void reloadPlaylists() {
+        netExec.execute(() -> {
+            try {
+                if (auth.getUid().isEmpty()) {
+                    api.fetchAccountStatus();
+                }
+                List<Track.Playlist> pls = api.fetchPlaylists();
+                cachedPlaylists = pls;
+                ui.post(() -> {
+                    if (currentScreen == Screen.PLAYLISTS) render();
+                });
+            } catch (Throwable t) {
+                DiagLog.e("UI", "reloadPlaylists failed", t);
+                ui.post(() -> toast("Ошибка: " + t.getMessage()));
+            }
+        });
+    }
+
+    private void renderPlaylists() {
+        ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        sv.addView(col);
+
+        col.addView(makeHeader("Плейлисты"));
+        if (cachedPlaylists.isEmpty()) {
+            col.addView(makeSpinnerRow("Загрузка плейлистов..."));
+        } else {
+            for (Track.Playlist p : cachedPlaylists) {
+                String sub = p.trackCount >= 0 ? (p.trackCount + " треков") : "Коллекция";
+                col.addView(makePill((p.isLikes ? "♥ " : "♫ ") + p.title, sub, C_CARD, C_TEXT,
+                        v -> openPlaylistTracks(p)));
+            }
+        }
+        col.addView(makeSmallBtn("↻ Обновить", C_CARD, v -> {
+            cachedPlaylists = new ArrayList<>();
+            render();
+            reloadPlaylists();
+        }));
+        col.addView(makeSmallBtn("← Назад", C_CARD, v -> onBackPressed()));
+        root.addView(sv);
+        enableCrownScroll(sv);
+    }
+
+    private void openPlaylistTracks(Track.Playlist p) {
+        currentListTitle = p.title;
+        currentTrackList = new ArrayList<>();
+        navigateTo(Screen.TRACKS);
+        netExec.execute(() -> {
+            try {
+                List<Track> list = p.isLikes
+                        ? api.fetchLikesTracks(60)
+                        : api.fetchPlaylistTracks(p.kind, p.title, 60);
+                currentTrackList = list;
+                ui.post(() -> {
+                    if (currentScreen == Screen.TRACKS) render();
+                });
+            } catch (Throwable t) {
+                DiagLog.e("UI", "openPlaylistTracks failed", t);
+                ui.post(() -> toast("Ошибка: " + t.getMessage()));
+            }
+        });
+    }
+
+    private void renderTracks() {
+        ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        sv.addView(col);
+
+        col.addView(makeHeader(currentListTitle));
+        if (currentTrackList.isEmpty()) {
+            col.addView(makeSpinnerRow("Загрузка треков..."));
+        } else {
+            col.addView(makePill("⬇ Скачать на часы (" + Math.min(20, currentTrackList.size()) + ")",
+                    downloading ? downloadProgressText : ("MP3 " + (prefer320 ? "320" : "192") + " kbps"),
+                    C_ACCENT_DARK, C_ACCENT, v -> downloadTrackBatch(currentTrackList, currentListTitle, 20)));
+
+            for (int i = 0; i < currentTrackList.size(); i++) {
+                final int idx = i;
+                Track t = currentTrackList.get(i);
+                boolean dl = store.isDownloaded(t.id);
+                col.addView(makePill((dl ? "✓ " : "") + t.title, t.artist, C_CARD, C_TEXT, v -> {
+                    if (player != null) {
+                        player.playQueue(currentTrackList, idx, false);
+                        navigateTo(Screen.PLAYER);
+                    }
+                }));
+            }
+        }
+        col.addView(makeSmallBtn("← Назад", C_CARD, v -> onBackPressed()));
+        root.addView(sv);
+        enableCrownScroll(sv);
+    }
+
+    private void downloadTrackBatch(List<Track> source, String plTitle, int maxCount) {
+        if (downloading) {
+            toast("Уже скачивается...");
+            return;
+        }
+        final List<Track> batch = new ArrayList<>(source.subList(0, Math.min(maxCount, source.size())));
+        downloading = true;
+        downloadProgressText = "0 / " + batch.size();
+        toast("Скачивание " + batch.size() + " треков...");
+        render();
+
+        netExec.execute(() -> {
+            int ok = 0;
+            for (int i = 0; i < batch.size(); i++) {
+                Track t = batch.get(i);
+                downloadProgressText = (i + 1) + " / " + batch.size() + ": " + t.title;
+                ui.post(() -> {
+                    if (currentScreen == Screen.TRACKS || currentScreen == Screen.HOME) render();
+                });
+                try {
+                    if (store.isDownloaded(t.id)) {
+                        ok++;
+                        continue;
+                    }
+                    File dest = store.getOfflineFileForId(t.id);
+                    api.downloadTrackToFile(t, dest, prefer320);
+                    store.registerDownloaded(t, dest, plTitle);
+                    ok++;
+                } catch (Throwable err) {
+                    DiagLog.e("DL", "track failed " + t.id, err);
+                }
+            }
+            final int done = ok;
+            downloading = false;
+            downloadProgressText = "";
+            DiagLog.i("DL", "batch finished ok=" + done + "/" + batch.size());
+            DiagLog.scheduleAutoUpload(false);
+            ui.post(() -> {
+                toast("Скачано: " + done + " из " + batch.size());
+                render();
+            });
+        });
+    }
+
+    private void launchMyWave() {
+        toast("Запуск Моей волны...");
+        netExec.execute(() -> {
+            try {
+                YandexMusicApi.WaveBatch batch = api.startMyWave("user:onyourwave");
+                if (batch.tracks.isEmpty()) throw new Exception("Волна вернула 0 треков");
+                ui.post(() -> {
+                    if (player != null) {
+                        player.playQueue(batch.tracks, 0, false);
+                        navigateTo(Screen.PLAYER);
+                    }
+                });
+            } catch (Throwable t) {
+                DiagLog.e("WAVE", "startMyWave failed", t);
+                ui.post(() -> toast("Волна: " + t.getMessage()));
+            }
+        });
+    }
+
+    // ==================== 4. PLAYER SCREEN ====================
+
+    private void renderPlayer() {
+        Track cur = player != null ? player.getCurrentTrack() : null;
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setBackgroundColor(C_BG);
+        col.setPadding(dp(20), dp(22), dp(20), dp(16));
+
+        // Source badge
+        playerStatusView = new TextView(this);
+        playerStatusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        playerStatusView.setTextColor(C_ACCENT);
+        playerStatusView.setGravity(Gravity.CENTER);
+        col.addView(playerStatusView);
+
+        // Title & Artist
+        TextView titleTv = new TextView(this);
+        titleTv.setText(cur != null ? cur.title : "Нет трека");
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        titleTv.setTypeface(null, Typeface.BOLD);
+        titleTv.setTextColor(C_TEXT);
+        titleTv.setSingleLine(true);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleTv.setGravity(Gravity.CENTER);
+        col.addView(titleTv);
+
+        TextView artistTv = new TextView(this);
+        artistTv.setText(cur != null ? cur.artist : "");
+        artistTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        artistTv.setTextColor(C_MUTED);
+        artistTv.setSingleLine(true);
+        artistTv.setEllipsize(TextUtils.TruncateAt.END);
+        artistTv.setGravity(Gravity.CENTER);
+        col.addView(artistTv);
+
+        // Time progress
+        playerTimeView = new TextView(this);
+        playerTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        playerTimeView.setTextColor(C_MUTED);
+        playerTimeView.setGravity(Gravity.CENTER);
+        playerTimeView.setPadding(0, dp(4), 0, dp(8));
+        col.addView(playerTimeView);
+
+        // Main transport controls: [⏮]  [ ▶ / ⏸ ]  [⏭]
+        LinearLayout ctrl = new LinearLayout(this);
+        ctrl.setOrientation(LinearLayout.HORIZONTAL);
+        ctrl.setGravity(Gravity.CENTER);
+
+        TextView prevBtn = makeCircleBtn("⏮", dp(44), C_CARD, C_TEXT, v -> {
+            if (player != null) player.prev();
+        });
+        playerPlayBtn = makeCircleBtn("▶", dp(60), C_ACCENT, C_BG, v -> {
+            if (player != null) player.togglePlayPause();
+        });
+        TextView nextBtn = makeCircleBtn("⏭", dp(44), C_CARD, C_TEXT, v -> {
+            if (player != null) player.next();
+        });
+
+        LinearLayout.LayoutParams mpMid = new LinearLayout.LayoutParams(dp(60), dp(60));
+        mpMid.setMargins(dp(12), 0, dp(12), 0);
+        ctrl.addView(prevBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        ctrl.addView(playerPlayBtn, mpMid);
+        ctrl.addView(nextBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        col.addView(ctrl);
+
+        // Bottom row: [Vol-] [♥] [Vol+]
+        LinearLayout bot = new LinearLayout(this);
+        bot.setOrientation(LinearLayout.HORIZONTAL);
+        bot.setGravity(Gravity.CENTER);
+        bot.setPadding(0, dp(10), 0, 0);
+
+        TextView volDown = makeCircleBtn("−", dp(38), C_CARD, C_TEXT, v -> {
+            if (player != null) player.adjustVolume(-1);
+        });
+        TextView likeBtn = makeCircleBtn("♥", dp(38), C_CARD, C_YELLOW, v -> {
+            if (cur != null && Track.SOURCE_YANDEX.equals(cur.source) && auth.isLoggedIn()) {
+                netExec.execute(() -> {
+                    try {
+                        api.likeTrack(cur.id, true);
+                        ui.post(() -> toast("Добавлено в «Мне нравится»"));
+                    } catch (Throwable t) {
+                        ui.post(() -> toast("Ошибка лайка"));
+                    }
+                });
+            }
+        });
+        TextView volUp = makeCircleBtn("+", dp(38), C_CARD, C_TEXT, v -> {
+            if (player != null) player.adjustVolume(1);
+        });
+
+        LinearLayout.LayoutParams midSmall = new LinearLayout.LayoutParams(dp(38), dp(38));
+        midSmall.setMargins(dp(14), 0, dp(14), 0);
+        bot.addView(volDown, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        bot.addView(likeBtn, midSmall);
+        bot.addView(volUp, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        col.addView(bot);
+
+        playerVolView = new TextView(this);
+        playerVolView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        playerVolView.setTextColor(C_MUTED);
+        playerVolView.setGravity(Gravity.CENTER);
+        playerVolView.setPadding(0, dp(4), 0, 0);
+        col.addView(playerVolView);
+
+        // Crown rotates volume on Player screen!
+        col.setFocusable(true);
+        col.setFocusableInTouchMode(true);
+        col.requestFocus();
+        col.setOnGenericMotionListener((v, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_SCROLL
+                    && (ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) || ev.isFromSource(InputDevice.SOURCE_MOUSE))) {
+                float delta = -ev.getAxisValue(MotionEvent.AXIS_SCROLL);
+                if (player != null && Math.abs(delta) > 0.01f) {
+                    player.adjustVolume(delta > 0 ? 1 : -1);
+                }
+                return true;
+            }
+            return false;
+        });
+
+        root.addView(col);
+        updatePlayerLiveViews();
+        ui.post(playerTicker);
+    }
+
+    private void updatePlayerLiveViews() {
+        if (player == null) return;
+        if (playerPlayBtn != null) {
+            playerPlayBtn.setText(player.isPlaying() ? "⏸" : "▶");
+        }
+        if (playerStatusView != null) {
+            playerStatusView.setText(player.isOfflineCurrent() ? "● ОФЛАЙН" : "● " + player.getStatusText().toUpperCase(Locale.ROOT));
+        }
+        if (playerTimeView != null) {
+            playerTimeView.setText(fmtTime(player.getPositionMs()) + " / " + fmtTime(player.getDurationMs()));
+        }
+        if (playerVolView != null) {
+            playerVolView.setText("Громкость: " + player.getVolumePercent() + "%");
+        }
+    }
+
+    // ==================== 5. QR AUTH SCREEN ====================
+
+    private void renderQrAuth() {
+        qrCancelled = false;
+        boostScreenForQr();
+
+        ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        sv.addView(col);
+
+        TextView hdr = makeHeader(qrDeviceMode ? "Код ya.ru/device" : "Яндекс Паспорт QR");
+        col.addView(hdr);
+
+        final ImageView qrImg = new ImageView(this);
+        int qrPx = dp(148);
+        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(qrPx, qrPx);
+        qrLp.gravity = Gravity.CENTER_HORIZONTAL;
+        qrLp.setMargins(0, dp(4), 0, dp(6));
+        qrImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        qrImg.setBackgroundColor(Color.WHITE);
+        col.addView(qrImg, qrLp);
+
+        final TextView statusTv = new TextView(this);
+        statusTv.setText("Генерация QR...");
+        statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        statusTv.setTextColor(C_YELLOW);
+        statusTv.setGravity(Gravity.CENTER);
+        col.addView(statusTv);
+
+        col.addView(makeSmallBtn(qrDeviceMode ? "⇄ Паспорт QR (Яндекс Go)" : "⇄ Резерв: ya.ru/device",
+                C_CARD, v -> {
+                    qrCancelled = true;
+                    qrDeviceMode = !qrDeviceMode;
+                    render();
+                }));
+        col.addView(makeSmallBtn("↻ Обновить QR", C_CARD, v -> {
+            qrCancelled = true;
+            render();
+        }));
+        col.addView(makeSmallBtn("← Отмена", C_CARD, v -> onBackPressed()));
+
+        root.addView(sv);
+        enableCrownScroll(sv);
+
+        final boolean useDevice = qrDeviceMode;
+        netExec.execute(() -> runQrFlow(useDevice, qrImg, statusTv));
+    }
+
+    private void runQrFlow(boolean useDevice, ImageView qrImg, TextView statusTv) {
+        try {
+            if (!useDevice) {
+                YandexAuth.PassportQrSession s = auth.startPassportQr();
+                Bitmap bmp = QrEncoder.renderBitmap(s.qrUrl, 360);
+                ui.post(() -> {
+                    qrImg.setImageBitmap(bmp);
+                    statusTv.setText("Наведите камеру →\nподтвердите в Яндекс Go / Музыке");
+                });
+                long deadline = System.currentTimeMillis() + 180_000L;
+                while (!qrCancelled && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(2500L);
+                    if (qrCancelled) return;
+                    String token = auth.pollPassportQr(s);
+                    if (token != null) {
+                        onAuthSuccess(statusTv);
+                        return;
+                    }
+                }
+                if (!qrCancelled) {
+                    ui.post(() -> statusTv.setText("Время QR вышло. Нажмите «Обновить QR»."));
+                }
+            } else {
+                YandexAuth.DeviceCodeSession s = auth.startDeviceCode();
+                Bitmap bmp = QrEncoder.renderBitmap(s.qrUrl, 360);
+                ui.post(() -> {
+                    qrImg.setImageBitmap(bmp);
+                    statusTv.setText("Код: " + s.userCode + "\nya.ru/device");
+                });
+                long deadline = System.currentTimeMillis() + 280_000L;
+                while (!qrCancelled && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(s.intervalSec * 1000L);
+                    if (qrCancelled) return;
+                    String token = auth.pollDeviceCode(s);
+                    if (token != null) {
+                        onAuthSuccess(statusTv);
+                        return;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            DiagLog.e("AUTH", "QR flow failed deviceMode=" + useDevice, t);
+            ui.post(() -> statusTv.setText("Ошибка: " + t.getMessage()));
+        }
+    }
+
+    private void onAuthSuccess(TextView statusTv) {
+        ui.post(() -> statusTv.setText("Вход выполнен! Проверка аккаунта..."));
+        try {
+            YandexMusicApi.AccountInfo acc = api.fetchAccountStatus();
+            DiagLog.i("AUTH", "LOGIN COMPLETE uid=" + acc.uid + " plus=" + acc.hasPlus);
+            DiagLog.uploadNow(null);
+            ui.post(() -> {
+                restoreNormalScreen();
+                toast("Привет, " + acc.login + (acc.hasPlus ? " (Плюс)" : "") + "!");
+                cachedPlaylists = new ArrayList<>();
+                backStack.clear();
+                currentScreen = Screen.HOME;
+                render();
+            });
+        } catch (Throwable t) {
+            DiagLog.e("AUTH", "account/status after login failed", t);
+            DiagLog.uploadNow(null);
+            ui.post(() -> statusTv.setText("Токен получен, но API: " + t.getMessage()));
+        }
+    }
+
+    private void boostScreenForQr() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = 0.9f;
+        getWindow().setAttributes(lp);
+    }
+
+    private void restoreNormalScreen() {
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        getWindow().setAttributes(lp);
+    }
+
+    // ==================== 6. STORAGE, BG TEST & LOGS ====================
+
+    private void renderStorage() {
+        ScrollView sv = makeRoundScroll();
+        LinearLayout col = makeCol();
+        sv.addView(col);
+
+        col.addView(makeHeader("Память и тест"));
+
+        long freeMb = store.getFreeSpaceBytes() / (1024 * 1024);
+        long offMb = store.getOfflineBytes() / (1024 * 1024);
+        long cacheMb = store.getCacheBytes() / (1024 * 1024);
+        col.addView(makeMutedNote("Свободно: " + freeMb + " МБ\nСкачано: " + offMb + " МБ • Кэш: " + cacheMb + " МБ\n"
+                + "Логи: " + DiagLog.getLastUploadStatus()));
+
+        col.addView(makePill("🎧 Тест фона (офлайн WAV)",
+                "Проверка работы при погасшем экране",
+                C_ACCENT_DARK, C_ACCENT, v -> startBuiltInBgTest()));
+
+        col.addView(makePill("📤 Отправить логи сейчас",
+                "Автовыгрузка на dev-сервер",
+                C_CARD, C_YELLOW, v -> {
+                    toast("Отправка логов...");
+                    DiagLog.uploadNow((ok, detail) -> ui.post(() -> {
+                        toast(ok ? "Логи отправлены: " + detail : "Ошибка: " + detail);
+                        if (currentScreen == Screen.STORAGE) render();
+                    }));
+                }));
+
+        col.addView(makePill("🎚 Качество: " + (prefer320 ? "320 kbps" : "192 kbps"),
+                "Нажмите для переключения",
+                C_CARD, C_TEXT, v -> {
+                    prefer320 = !prefer320;
+                    if (player != null) player.setPrefer320(prefer320);
+                    render();
+                }));
+
+        col.addView(makeSmallBtn("🧹 Очистить кэш", C_CARD, v -> {
+            long freed = store.clearCache();
+            toast("Кэш очищен (" + (freed / 1024) + " КБ)");
+            render();
+        }));
+
+        col.addView(makeSmallBtn("🗑 Удалить все загрузки", C_DANGER, v -> {
+            int n = store.deleteAllOffline();
+            toast("Удалено файлов: " + n);
+            render();
+        }));
+
+        if (auth.isLoggedIn()) {
+            col.addView(makeSmallBtn("🚪 Выйти (" + auth.getLogin() + ")", C_DANGER, v -> {
+                auth.logout();
+                cachedPlaylists = new ArrayList<>();
+                toast("Вышли из аккаунта");
+                render();
+            }));
+        } else {
+            col.addView(makeSmallBtn("🔐 Войти по QR", C_ACCENT_DARK, v -> {
+                qrDeviceMode = false;
+                navigateTo(Screen.QR_AUTH);
+            }));
+        }
+
+        col.addView(makeSmallBtn("← Назад", C_CARD, v -> onBackPressed()));
+        root.addView(sv);
+        enableCrownScroll(sv);
+    }
+
+    private void startBuiltInBgTest() {
+        netExec.execute(() -> {
+            Track test = store.ensureBuiltInTestTrack();
+            List<Track> one = new ArrayList<>();
+            one.add(test);
+            DiagLog.i("TEST", "Starting built-in background WAV loop test");
+            ui.post(() -> {
+                if (player != null) {
+                    player.playQueue(one, 0, true);
+                    navigateTo(Screen.PLAYER);
+                    toast("Погасите экран — тест пишет heartbeat каждые 30с");
+                }
+            });
+        });
+    }
+
+    // ==================== UI BUILDERS ====================
+
+    private ScrollView makeRoundScroll() {
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(C_BG);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        return sv;
+    }
+
+    private LinearLayout makeCol() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        // Circular watch safe margins so top/bottom/side items are never clipped on 466x466 AMOLED
+        col.setPadding(dp(20), dp(34), dp(20), dp(46));
+        return col;
+    }
+
+    private void enableCrownScroll(ScrollView sv) {
+        sv.setFocusable(true);
+        sv.setFocusableInTouchMode(true);
+        sv.requestFocus();
+        sv.setOnGenericMotionListener((v, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_SCROLL
+                    && (ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) || ev.isFromSource(InputDevice.SOURCE_MOUSE))) {
+                float delta = -ev.getAxisValue(MotionEvent.AXIS_SCROLL) * dp(48);
+                sv.smoothScrollBy(0, Math.round(delta));
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private TextView makeHeader(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setTextColor(C_TEXT);
+        tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setPadding(0, 0, 0, dp(8));
+        return tv;
+    }
+
+    private View makePill(String title, String subtitle, int bgColor, int titleColor, View.OnClickListener click) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgColor);
+        bg.setCornerRadius(dp(18));
+        box.setBackground(bg);
+        box.setPadding(dp(14), dp(10), dp(14), dp(10));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(4), 0, dp(4));
+        box.setLayoutParams(lp);
+
+        TextView t1 = new TextView(this);
+        t1.setText(title);
+        t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t1.setTypeface(null, Typeface.BOLD);
+        t1.setTextColor(titleColor);
+        t1.setSingleLine(true);
+        t1.setEllipsize(TextUtils.TruncateAt.END);
+        box.addView(t1);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView t2 = new TextView(this);
+            t2.setText(subtitle);
+            t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            t2.setTextColor(C_MUTED);
+            t2.setSingleLine(true);
+            t2.setEllipsize(TextUtils.TruncateAt.END);
+            box.addView(t2);
+        }
+        if (click != null) box.setOnClickListener(click);
+        return box;
+    }
+
+    private TextView makeSmallBtn(String text, int bgColor, View.OnClickListener click) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tv.setTextColor(C_TEXT);
+        tv.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgColor);
+        bg.setCornerRadius(dp(16));
+        tv.setBackground(bg);
+        tv.setPadding(dp(12), dp(9), dp(12), dp(9));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(5), 0, dp(4));
+        tv.setLayoutParams(lp);
+        tv.setOnClickListener(click);
+        return tv;
+    }
+
+    private TextView makeCircleBtn(String label, int sizePx, int bgColor, int fgColor, View.OnClickListener click) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizePx > dp(50) ? 22 : 16);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setTextColor(fgColor);
+        tv.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(bgColor);
+        tv.setBackground(bg);
+        tv.setOnClickListener(click);
+        return tv;
+    }
+
+    private TextView makeMutedNote(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setTextColor(C_MUTED);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(6), dp(4), dp(6), dp(8));
+        return tv;
+    }
+
+    private View makeSpinnerRow(String text) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.CENTER);
+        row.setPadding(0, dp(12), 0, dp(12));
+        ProgressBar pb = new ProgressBar(this);
+        row.addView(pb, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        row.addView(makeMutedNote(text));
+        return row;
+    }
+
+    private int dp(int v) {
+        return Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private static String fmtTime(int ms) {
+        int sec = Math.max(0, ms / 1000);
+        return String.format(Locale.US, "%d:%02d", sec / 60, sec % 60);
+    }
+
+    private void toast(String msg) {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+}
