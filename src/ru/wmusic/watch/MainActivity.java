@@ -70,7 +70,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private List<Track.Playlist> cachedPlaylists = new ArrayList<>();
     private List<Track> currentTrackList = new ArrayList<>();
     private String currentListTitle = "";
-    private boolean prefer320 = false;
+    private int targetKbps = 192; // 128 / 192 / 320
     private volatile boolean downloading = false;
     private volatile String downloadProgressText = "";
 
@@ -84,7 +84,13 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private boolean swipeTracking = false;
     private boolean swipeTriggered = false;
 
+    // Smooth crown volume accumulator (no screen rebuild!)
+    private float crownVolAccum = 0f;
+    private String renderedPlayerTrackId = null;
+
     // Player live progress ticker
+    private TextView playerTitleView;
+    private TextView playerArtistView;
     private TextView playerTimeView;
     private TextView playerStatusView;
     private TextView playerPlayBtn;
@@ -104,7 +110,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         public void onServiceConnected(ComponentName name, IBinder service) {
             player = ((PlayerService.LocalBinder) service).getService();
             player.setListener(MainActivity.this);
-            player.setPrefer320(prefer320);
+            player.setTargetKbps(targetKbps);
             bound = true;
             if (currentScreen == Screen.HOME || currentScreen == Screen.PLAYER) {
                 render();
@@ -222,7 +228,19 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     @Override
     public void onPlayerStateChanged() {
         if (currentScreen == Screen.PLAYER) {
-            render();
+            // Update player controls IN-PLACE without tearing down the view hierarchy or crown focus!
+            Track cur = player != null ? player.getCurrentTrack() : null;
+            String id = cur != null ? cur.id : "";
+            if (renderedPlayerTrackId == null) {
+                render();
+            } else {
+                if (!id.equals(renderedPlayerTrackId) && cur != null) {
+                    renderedPlayerTrackId = id;
+                    if (playerTitleView != null) playerTitleView.setText(cur.title);
+                    if (playerArtistView != null) playerArtistView.setText(cur.artist);
+                }
+                updatePlayerLiveViews();
+            }
         } else if (currentScreen == Screen.HOME) {
             render();
         }
@@ -428,7 +446,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             col.addView(makeSpinnerRow("Загрузка треков..."));
         } else {
             col.addView(makePill("⬇ Скачать на часы (" + Math.min(20, currentTrackList.size()) + ")",
-                    downloading ? downloadProgressText : ("MP3 " + (prefer320 ? "320" : "192") + " kbps"),
+                    downloading ? downloadProgressText : ("MP3 " + targetKbps + " kbps"),
                     C_ACCENT_DARK, C_ACCENT, v -> downloadTrackBatch(currentTrackList, currentListTitle, 20)));
 
             for (int i = 0; i < currentTrackList.size(); i++) {
@@ -473,7 +491,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                         continue;
                     }
                     File dest = store.getOfflineFileForId(t.id);
-                    api.downloadTrackToFile(t, dest, prefer320);
+                    api.downloadTrackToFile(t, dest, targetKbps);
                     store.registerDownloaded(t, dest, plTitle);
                     ok++;
                 } catch (Throwable err) {
@@ -515,6 +533,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void renderPlayer() {
         Track cur = player != null ? player.getCurrentTrack() : null;
+        renderedPlayerTrackId = cur != null ? cur.id : "";
+        crownVolAccum = 0f;
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -529,24 +549,24 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         col.addView(playerStatusView);
 
         // Title & Artist
-        TextView titleTv = new TextView(this);
-        titleTv.setText(cur != null ? cur.title : "Нет трека");
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        titleTv.setTypeface(null, Typeface.BOLD);
-        titleTv.setTextColor(C_TEXT);
-        titleTv.setSingleLine(true);
-        titleTv.setEllipsize(TextUtils.TruncateAt.END);
-        titleTv.setGravity(Gravity.CENTER);
-        col.addView(titleTv);
+        playerTitleView = new TextView(this);
+        playerTitleView.setText(cur != null ? cur.title : "Нет трека");
+        playerTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        playerTitleView.setTypeface(null, Typeface.BOLD);
+        playerTitleView.setTextColor(C_TEXT);
+        playerTitleView.setSingleLine(true);
+        playerTitleView.setEllipsize(TextUtils.TruncateAt.END);
+        playerTitleView.setGravity(Gravity.CENTER);
+        col.addView(playerTitleView);
 
-        TextView artistTv = new TextView(this);
-        artistTv.setText(cur != null ? cur.artist : "");
-        artistTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        artistTv.setTextColor(C_MUTED);
-        artistTv.setSingleLine(true);
-        artistTv.setEllipsize(TextUtils.TruncateAt.END);
-        artistTv.setGravity(Gravity.CENTER);
-        col.addView(artistTv);
+        playerArtistView = new TextView(this);
+        playerArtistView.setText(cur != null ? cur.artist : "");
+        playerArtistView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        playerArtistView.setTextColor(C_MUTED);
+        playerArtistView.setSingleLine(true);
+        playerArtistView.setEllipsize(TextUtils.TruncateAt.END);
+        playerArtistView.setGravity(Gravity.CENTER);
+        col.addView(playerArtistView);
 
         // Time progress
         playerTimeView = new TextView(this);
@@ -584,14 +604,13 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         bot.setGravity(Gravity.CENTER);
         bot.setPadding(0, dp(10), 0, 0);
 
-        TextView volDown = makeCircleBtn("−", dp(38), C_CARD, C_TEXT, v -> {
-            if (player != null) player.adjustVolume(-1);
-        });
+        TextView volDown = makeCircleBtn("−", dp(38), C_CARD, C_TEXT, v -> stepVolume(-1));
         TextView likeBtn = makeCircleBtn("♥", dp(38), C_CARD, C_YELLOW, v -> {
-            if (cur != null && Track.SOURCE_YANDEX.equals(cur.source) && auth.isLoggedIn()) {
+            Track active = player != null ? player.getCurrentTrack() : null;
+            if (active != null && Track.SOURCE_YANDEX.equals(active.source) && auth.isLoggedIn()) {
                 netExec.execute(() -> {
                     try {
-                        api.likeTrack(cur.id, true);
+                        api.likeTrack(active.id, true);
                         ui.post(() -> toast("Добавлено в «Мне нравится»"));
                     } catch (Throwable t) {
                         ui.post(() -> toast("Ошибка лайка"));
@@ -599,9 +618,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                 });
             }
         });
-        TextView volUp = makeCircleBtn("+", dp(38), C_CARD, C_TEXT, v -> {
-            if (player != null) player.adjustVolume(1);
-        });
+        TextView volUp = makeCircleBtn("+", dp(38), C_CARD, C_TEXT, v -> stepVolume(1));
 
         LinearLayout.LayoutParams midSmall = new LinearLayout.LayoutParams(dp(38), dp(38));
         midSmall.setMargins(dp(14), 0, dp(14), 0);
@@ -617,16 +634,21 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerVolView.setPadding(0, dp(4), 0, 0);
         col.addView(playerVolView);
 
-        // Crown rotates volume on Player screen!
+        // Smooth crown volume control with detent accumulator (never tears down view or loses focus!)
         col.setFocusable(true);
         col.setFocusableInTouchMode(true);
         col.requestFocus();
         col.setOnGenericMotionListener((v, ev) -> {
             if (ev.getAction() == MotionEvent.ACTION_SCROLL
                     && (ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) || ev.isFromSource(InputDevice.SOURCE_MOUSE))) {
-                float delta = -ev.getAxisValue(MotionEvent.AXIS_SCROLL);
-                if (player != null && Math.abs(delta) > 0.01f) {
-                    player.adjustVolume(delta > 0 ? 1 : -1);
+                float delta = ev.getAxisValue(MotionEvent.AXIS_SCROLL);
+                crownVolAccum += delta;
+                if (crownVolAccum >= 0.8f) {
+                    crownVolAccum = 0f;
+                    stepVolume(1);
+                } else if (crownVolAccum <= -0.8f) {
+                    crownVolAccum = 0f;
+                    stepVolume(-1);
                 }
                 return true;
             }
@@ -636,6 +658,20 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         root.addView(col);
         updatePlayerLiveViews();
         ui.post(playerTicker);
+    }
+
+    private void stepVolume(int dir) {
+        if (player == null) return;
+        player.adjustVolume(dir);
+        if (playerVolView != null) {
+            playerVolView.setText("Громкость: " + player.getVolumePercent() + "%");
+            // Refresh once more after 160ms in case Bluetooth AVRCP updates stream volume asynchronously
+            ui.postDelayed(() -> {
+                if (currentScreen == Screen.PLAYER && player != null && playerVolView != null) {
+                    playerVolView.setText("Громкость: " + player.getVolumePercent() + "%");
+                }
+            }, 160L);
+        }
     }
 
     private void updatePlayerLiveViews() {
@@ -841,12 +877,22 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     }));
                 }));
 
-        col.addView(makePill("🎚 Качество: " + (prefer320 ? "320 kbps" : "192 kbps"),
-                "Нажмите для переключения",
+        col.addView(makePill("🎚 Качество: " + targetKbps + " kbps",
+                "128 (эконом) / 192 / 320 kbps",
                 C_CARD, C_TEXT, v -> {
-                    prefer320 = !prefer320;
-                    if (player != null) player.setPrefer320(prefer320);
+                    targetKbps = (targetKbps == 192) ? 320 : (targetKbps == 320 ? 128 : 192);
+                    if (player != null) player.setTargetKbps(targetKbps);
                     render();
+                }));
+
+        boolean hbOn = player != null && player.isDiagHeartbeatEnabled();
+        col.addView(makePill("🩺 Heartbeat-логи: " + (hbOn ? "ВКЛ" : "ВЫКЛ"),
+                hbOn ? "Пишет лог каждые 2 мин" : "Отключено ради батареи",
+                C_CARD, hbOn ? C_YELLOW : C_MUTED, v -> {
+                    if (player != null) {
+                        player.setDiagHeartbeatEnabled(!player.isDiagHeartbeatEnabled());
+                        render();
+                    }
                 }));
 
         col.addView(makeSmallBtn("🧹 Очистить кэш", C_CARD, v -> {

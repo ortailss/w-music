@@ -6,9 +6,11 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
@@ -40,9 +42,19 @@ import java.util.concurrent.Executors;
  * - 30-second diagnostic heartbeat + screen ON/OFF tracking for HarmonyOS background testing
  */
 public final class PlayerService extends Service {
+    public static final String ACTION_PLAY = "ru.wmusic.watch.ACTION_PLAY";
+    public static final String ACTION_PAUSE = "ru.wmusic.watch.ACTION_PAUSE";
+    public static final String ACTION_TOGGLE = "ru.wmusic.watch.ACTION_TOGGLE";
+    public static final String ACTION_NEXT = "ru.wmusic.watch.ACTION_NEXT";
+    public static final String ACTION_PREV = "ru.wmusic.watch.ACTION_PREV";
+
     private static final String CHANNEL_ID = "wmusic_playback";
     private static final int NOTIF_ID = 101;
-    private static final long HEARTBEAT_MS = 120_000L; // Local file only, every 2 min (zero network!)
+    private static final long HEARTBEAT_MS = 120_000L;
+    private static final long IDLE_RELEASE_MS = 180_000L; // Release MediaPlayer after 3 min paused
+    private static final String PREF_STATE = "wmusic_player_state";
+    private static final String KEY_LAST_TRACK_ID = "last_track_id";
+    private static final String KEY_LAST_POS_MS = "last_pos_ms";
 
     public interface StateListener {
         void onPlayerStateChanged();
@@ -71,7 +83,9 @@ public final class PlayerService extends Service {
     private final List<Track> queue = new ArrayList<>();
     private int currentIndex = -1;
     private boolean loopSingle = false;
-    private boolean prefer320 = false;
+    private int targetKbps = 192;
+    private boolean diagHeartbeatEnabled = false; // OFF by default for max battery life
+    private int pendingSeekMs = 0;
     private volatile boolean isPreparing = false;
     private volatile boolean isPrepared = false;
     private volatile boolean isPlaying = false;
@@ -81,10 +95,21 @@ public final class PlayerService extends Service {
     private volatile long playStartUptimeMs = 0L;
     private StateListener listener;
 
+    private final Runnable idleReleaseTask = () -> {
+        if (!isPlaying && !isPreparing && mp != null) {
+            int pos = getPositionMs();
+            saveLastTrackState(getCurrentTrack(), pos);
+            pendingSeekMs = pos;
+            releasePlayer();
+            abandonAudioFocus();
+            DiagLog.i("PLAYER", "Idle 3m paused -> released MediaPlayer to save battery (saved pos=" + (pos / 1000) + "s)");
+        }
+    };
+
     private final Runnable heartbeatTask = new Runnable() {
         @Override
         public void run() {
-            if (isPlaying || isPreparing) {
+            if (diagHeartbeatEnabled && (isPlaying || isPreparing)) {
                 int posSec = getPositionMs() / 1000;
                 int durSec = getDurationMs() / 1000;
                 long aliveSec = (android.os.SystemClock.elapsedRealtime() - playStartUptimeMs) / 1000L;
@@ -172,6 +197,12 @@ public final class PlayerService extends Service {
         mediaSession = new MediaSession(this, "WMusicSession");
         mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
                 | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        // Register manifest MediaButtonReceiver so BT headphones wake the frozen app on Play!
+        Intent btnIntent = new Intent(Intent.ACTION_MEDIA_BUTTON);
+        btnIntent.setComponent(new ComponentName(this, MediaButtonReceiver.class));
+        PendingIntent btnPi = PendingIntent.getBroadcast(
+                this, 0, btnIntent, PendingIntent.FLAG_UPDATE_CURRENT);
+        mediaSession.setMediaButtonReceiver(btnPi);
         mediaSession.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() {
                 DiagLog.i("SESSION", "MediaSession onPlay");
@@ -199,6 +230,20 @@ public final class PlayerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && intent.getAction() != null) {
+            String act = intent.getAction();
+            if (ACTION_PLAY.equals(act)) {
+                resume();
+            } else if (ACTION_PAUSE.equals(act)) {
+                pause();
+            } else if (ACTION_TOGGLE.equals(act)) {
+                togglePlayPause();
+            } else if (ACTION_NEXT.equals(act)) {
+                next();
+            } else if (ACTION_PREV.equals(act)) {
+                prev();
+            }
+        }
         return START_STICKY;
     }
 
@@ -211,8 +256,24 @@ public final class PlayerService extends Service {
         this.listener = l;
     }
 
-    public void setPrefer320(boolean prefer320) {
-        this.prefer320 = prefer320;
+    public void setTargetKbps(int kbps) {
+        this.targetKbps = kbps;
+    }
+
+    public int getTargetKbps() {
+        return targetKbps;
+    }
+
+    public void setDiagHeartbeatEnabled(boolean enabled) {
+        this.diagHeartbeatEnabled = enabled;
+        mainHandler.removeCallbacks(heartbeatTask);
+        if (enabled && isPlaying) {
+            mainHandler.postDelayed(heartbeatTask, HEARTBEAT_MS);
+        }
+    }
+
+    public boolean isDiagHeartbeatEnabled() {
+        return diagHeartbeatEnabled;
     }
 
     public Track getCurrentTrack() {
@@ -243,13 +304,16 @@ public final class PlayerService extends Service {
         queue.addAll(tracks);
         currentIndex = Math.max(0, Math.min(startIndex, queue.size() - 1));
         loopSingle = loop;
+        pendingSeekMs = 0;
         playStartUptimeMs = android.os.SystemClock.elapsedRealtime();
         startCurrent();
     }
 
     private void startCurrent() {
+        mainHandler.removeCallbacks(idleReleaseTask);
         Track track = getCurrentTrack();
         if (track == null) return;
+        saveLastTrackState(track, pendingSeekMs);
 
         // Promote to ForegroundService immediately
         Intent selfIntent = new Intent(this, PlayerService.class);
@@ -276,7 +340,7 @@ public final class PlayerService extends Service {
 
         ioExec.execute(() -> {
             try {
-                final String dataSource = api.resolveDirectMp3Url(target.id, prefer320);
+                final String dataSource = api.resolveDirectMp3Url(target.id, targetKbps);
                 mainHandler.post(() -> startMediaPlayer(target, dataSource, false));
             } catch (Throwable t) {
                 DiagLog.e("PLAYER", "resolve failed track=" + target.id, t);
@@ -311,14 +375,20 @@ public final class PlayerService extends Service {
                 isPrepared = true;
                 isPlaying = true;
                 statusText = offline ? "Офлайн" : "Онлайн";
+                if (pendingSeekMs > 0 && pendingSeekMs < player.getDuration() - 1000) {
+                    try { player.seekTo(pendingSeekMs); } catch (Throwable ignored) {}
+                }
+                pendingSeekMs = 0;
                 player.start();
                 releaseTransitionLock();
                 DiagLog.i("PLAYER", "STARTED track=" + track.id + " offline=" + offline
-                        + " dur=" + (player.getDuration() / 1000) + "s");
+                        + " dur=" + (player.getDuration() / 1000) + "s bat=" + getBatteryPct() + "%");
                 updateMediaSession(track, PlaybackState.STATE_PLAYING);
                 enterForeground(track, track.artist);
                 mainHandler.removeCallbacks(heartbeatTask);
-                mainHandler.postDelayed(heartbeatTask, HEARTBEAT_MS);
+                if (diagHeartbeatEnabled) {
+                    mainHandler.postDelayed(heartbeatTask, HEARTBEAT_MS);
+                }
                 notifyUi();
             });
             mp.setOnCompletionListener(player -> {
@@ -356,21 +426,27 @@ public final class PlayerService extends Service {
 
     public void pause() {
         if (mp != null && isPlaying) {
+            int pos = getPositionMs();
             try { mp.pause(); } catch (Throwable ignored) {}
             isPlaying = false;
             statusText = "Пауза";
             mainHandler.removeCallbacks(heartbeatTask);
+            saveLastTrackState(getCurrentTrack(), pos);
+            // Release MediaPlayer after 3 min paused so native audio pipeline sleeps completely
+            mainHandler.removeCallbacks(idleReleaseTask);
+            mainHandler.postDelayed(idleReleaseTask, IDLE_RELEASE_MS);
             Track cur = getCurrentTrack();
             if (cur != null) {
                 updateMediaSession(cur, PlaybackState.STATE_PAUSED);
                 enterForeground(cur, "Пауза");
             }
-            DiagLog.i("PLAYER", "PAUSED pos=" + (getPositionMs() / 1000) + "s");
+            DiagLog.i("PLAYER", "PAUSED pos=" + (pos / 1000) + "s bat=" + getBatteryPct() + "%");
             notifyUi();
         }
     }
 
     public void resume() {
+        mainHandler.removeCallbacks(idleReleaseTask);
         if (mp != null && isPrepared && !isPlaying && !isPreparing) {
             requestAudioFocus();
             try { mp.start(); } catch (Throwable ignored) {}
@@ -382,12 +458,48 @@ public final class PlayerService extends Service {
                 enterForeground(cur, cur.artist);
             }
             mainHandler.removeCallbacks(heartbeatTask);
-            mainHandler.postDelayed(heartbeatTask, HEARTBEAT_MS);
-            DiagLog.i("PLAYER", "RESUMED pos=" + (getPositionMs() / 1000) + "s");
+            if (diagHeartbeatEnabled) {
+                mainHandler.postDelayed(heartbeatTask, HEARTBEAT_MS);
+            }
+            DiagLog.i("PLAYER", "RESUMED pos=" + (getPositionMs() / 1000) + "s bat=" + getBatteryPct() + "%");
             notifyUi();
-        } else if (mp == null && !queue.isEmpty()) {
-            startCurrent();
+        } else if (!isPreparing) {
+            if (queue.isEmpty()) {
+                restoreOfflineQueueIfPossible();
+            }
+            if (!queue.isEmpty()) {
+                startCurrent();
+            }
         }
+    }
+
+    private void saveLastTrackState(Track t, int posMs) {
+        if (t == null) return;
+        getSharedPreferences(PREF_STATE, MODE_PRIVATE).edit()
+                .putString(KEY_LAST_TRACK_ID, t.id)
+                .putInt(KEY_LAST_POS_MS, Math.max(0, posMs))
+                .apply();
+    }
+
+    private void restoreOfflineQueueIfPossible() {
+        List<Track> offline = store.getAllOfflineTracks();
+        if (offline.isEmpty()) return;
+        SharedPreferences sp = getSharedPreferences(PREF_STATE, MODE_PRIVATE);
+        String lastId = sp.getString(KEY_LAST_TRACK_ID, "");
+        int lastPos = sp.getInt(KEY_LAST_POS_MS, 0);
+        int idx = 0;
+        for (int i = 0; i < offline.size(); i++) {
+            if (offline.get(i).id.equals(lastId)) {
+                idx = i;
+                break;
+            }
+        }
+        queue.clear();
+        queue.addAll(offline);
+        currentIndex = idx;
+        pendingSeekMs = lastPos;
+        loopSingle = false;
+        DiagLog.i("PLAYER", "Restored offline queue size=" + queue.size() + " idx=" + idx + " pos=" + (lastPos / 1000) + "s");
     }
 
     public void next() {
@@ -422,7 +534,6 @@ public final class PlayerService extends Service {
         if (audioManager == null) return;
         audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC,
                 delta > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, 0);
-        notifyUi();
     }
 
     public int getVolumePercent() {
@@ -530,6 +641,7 @@ public final class PlayerService extends Service {
     public void onDestroy() {
         DiagLog.w("SVC", "PlayerService onDestroy playing=" + isPlaying);
         mainHandler.removeCallbacks(heartbeatTask);
+        mainHandler.removeCallbacks(idleReleaseTask);
         try { unregisterReceiver(sysReceiver); } catch (Throwable ignored) {}
         releasePlayer();
         releaseTransitionLock();

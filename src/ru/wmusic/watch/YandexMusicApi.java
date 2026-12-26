@@ -166,12 +166,12 @@ public final class YandexMusicApi {
         DiagLog.i("API", (like ? "liked " : "unliked ") + trackId);
     }
 
-    public String resolveDirectMp3Url(String trackId, boolean prefer320) throws Exception {
+    public String resolveDirectMp3Url(String trackId, int targetKbps) throws Exception {
         JSONObject root = apiGet("/tracks/" + trackId + "/download-info");
         JSONArray list = root.getJSONArray("result");
         String bestUrl = null;
         int bestBitrate = -1;
-        int targetMax = prefer320 ? 320 : 192;
+        int targetMax = targetKbps > 0 ? targetKbps : 192;
 
         for (int i = 0; i < list.length(); i++) {
             JSONObject item = list.getJSONObject(i);
@@ -205,8 +205,8 @@ public final class YandexMusicApi {
         return direct;
     }
 
-    public void downloadTrackToFile(Track track, File destFile, boolean prefer320) throws Exception {
-        String directUrl = resolveDirectMp3Url(track.id, prefer320);
+    public void downloadTrackToFile(Track track, File destFile, int targetKbps) throws Exception {
+        String directUrl = resolveDirectMp3Url(track.id, targetKbps);
         File tmp = new File(destFile.getParentFile(), destFile.getName() + ".tmp");
         HttpURLConnection c = (HttpURLConnection) new URL(directUrl).openConnection();
         c.setConnectTimeout(12_000);
