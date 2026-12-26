@@ -45,18 +45,26 @@
   .btn-apple{background:#1b2434;color:#fff;border:1px solid #2f3e57}
   .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px}
   .watch-mock{
-    width:265px;height:265px;margin:0 auto;border-radius:50%;
-    background:radial-gradient(circle at 50% 45%,#0c1218,#000);
-    border:6px solid #1e2633; box-shadow:0 0 0 3px #2ee58c, 0 24px 60px rgba(0,0,0,.65);
-    display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;
+    width:274px;height:274px;margin:0 auto;border-radius:50%;
+    background:#000;
+    border:7px solid #1b222e;
+    box-shadow:0 24px 60px rgba(0,0,0,.7), inset 0 0 0 1px #273244;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:22px 24px 16px;text-align:center;position:relative;overflow:hidden;
   }
-  .watch-mock .st{font-size:11px;color:var(--accent);font-weight:700;margin-bottom:4px}
-  .watch-mock .tr{font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
-  .watch-mock .ar{font-size:12px;color:var(--muted);margin-bottom:14px}
-  .watch-mock .ctrls{display:flex;align-items:center;gap:14px;margin-bottom:12px}
-  .wbtn{width:40px;height:40px;border-radius:50%;background:#1a1d24;display:grid;place-items:center;font-weight:700}
-  .wbtn.big{width:54px;height:54px;background:var(--accent);color:#000;font-size:20px}
-  .watch-mock .acts{display:flex;gap:12px;font-size:13px;color:var(--muted)}
+  .watch-arc{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);pointer-events:none}
+  .watch-mock .st{font-size:10px;color:var(--accent);font-weight:700;letter-spacing:.03em;margin-bottom:2px;position:relative}
+  .watch-mock .tr{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;position:relative}
+  .watch-mock .ar{font-size:11px;color:var(--muted);margin-bottom:10px;position:relative}
+  .watch-mock .ctrls{display:flex;align-items:center;gap:14px;margin-bottom:9px;position:relative}
+  .wbtn{width:42px;height:42px;border-radius:50%;background:#1a1d24;display:grid;place-items:center}
+  .wbtn.big{width:56px;height:56px;background:var(--accent);box-shadow:0 6px 20px rgba(46,229,140,.28)}
+  .wbtn.sm{width:34px;height:34px;background:#1a1d24}
+  .wbtn.sm.liked{background:#3a3110}
+  .wbtn.xs{width:26px;height:26px;background:#1a1d24}
+  .watch-mock .acts{display:flex;align-items:center;gap:12px;margin-bottom:8px;position:relative}
+  .watch-mock .vol{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:var(--muted);position:relative}
+  .watch-mock .mode{font-size:9px;color:#6b778c;margin-top:4px;position:relative}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-bottom:48px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
   .card h3{margin:0 0 8px;font-size:17px} .card p{margin:0;color:var(--muted);font-size:14px}
@@ -108,16 +116,64 @@
         <a class="btn btn-ghost" href="https://github.com/ortailss/w-music/releases/latest" target="_blank" rel="noopener" data-i="cta_apk">Скачать W-music.apk ↗</a>
       </div>
     </div>
-    <div class="watch-mock">
-      <div class="st">● OFFLINE • 1:24 / 3:19</div>
-      <div class="tr">W-music v1.1</div>
-      <div class="ar">Yandex • Navidrome • SC • MP3</div>
+    <div class="watch-mock" aria-label="W-music Watch Player UI">
+      <!-- Perimeter circular progress arc matching ArcProgressView -->
+      <svg class="watch-arc" viewBox="0 0 260 260" fill="none">
+        <circle cx="130" cy="130" r="125" stroke="#17221e" stroke-width="4"/>
+        <circle cx="130" cy="130" r="125" stroke="#2ee58c" stroke-width="4" stroke-linecap="round"
+                stroke-dasharray="785.4" stroke-dashoffset="420" transform="rotate(-90 130 130)"/>
+      </svg>
+      <div class="st">● OFFLINE • 1:24/3:19</div>
+      <div class="tr">Midnight Drive</div>
+      <div class="ar">W-music • 192 kbps</div>
       <div class="ctrls">
-        <div class="wbtn">⏮</div>
-        <div class="wbtn big">⏸</div>
-        <div class="wbtn">⏭</div>
+        <div class="wbtn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff">
+            <rect x="4" y="5" width="3" height="14" rx="1.2"/>
+            <path d="M19 5.5L9.2 12L19 18.5V5.5Z"/>
+          </svg>
+        </div>
+        <div class="wbtn big">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="#000">
+            <rect x="6" y="4.5" width="4.4" height="15" rx="1.6"/>
+            <rect x="13.6" y="4.5" width="4.4" height="15" rx="1.6"/>
+          </svg>
+        </div>
+        <div class="wbtn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff">
+            <path d="M5 5.5L14.8 12L5 18.5V5.5Z"/>
+            <rect x="17" y="5" width="3" height="14" rx="1.2"/>
+          </svg>
+        </div>
       </div>
-      <div class="acts">👎 &nbsp;•&nbsp; ⬇ &nbsp;•&nbsp; ♥ &nbsp;•&nbsp; 🔊 70%</div>
+      <div class="acts">
+        <div class="wbtn sm">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#98a2b3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="17" y="5" width="4" height="9" rx="1"/>
+            <path d="M17 6H8.5L5 13h6l-.8 6.5 3-1 3.8-4.5"/>
+          </svg>
+        </div>
+        <div class="wbtn sm">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2ee58c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11"/><path d="M7.5 11.5L12 16l4.5-4.5"/><path d="M5 19.5h14"/>
+          </svg>
+        </div>
+        <div class="wbtn sm liked">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffcc00">
+            <path d="M12 20.5C6.2 15.8 3.5 12.2 3.5 8.6C3.5 5.7 5.8 3.8 8.4 3.8C10.1 3.8 11.4 4.7 12 6C12.6 4.7 13.9 3.8 15.6 3.8C18.2 3.8 20.5 5.7 20.5 8.6C20.5 12.2 17.8 15.8 12 20.5Z"/>
+          </svg>
+        </div>
+      </div>
+      <div class="vol">
+        <div class="wbtn xs">
+          <svg width="12" height="12" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="12" x2="18" y2="12"/></svg>
+        </div>
+        <span>70%</span>
+        <div class="wbtn xs">
+          <svg width="12" height="12" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="12" x2="18" y2="12"/><line x1="12" y1="6" x2="12" y2="18"/></svg>
+        </div>
+      </div>
+      <div class="mode">Repeat all</div>
     </div>
   </section>
 
