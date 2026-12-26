@@ -120,7 +120,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
         auth = new YandexAuth(this);
         api = new YandexMusicApi(auth);
-        store = new TrackStore(this);
+        store = TrackStore.getInstance(this);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(C_BG);
@@ -140,6 +140,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             ui.removeCallbacks(playerTicker);
             ui.post(playerTicker);
         }
+        // Upload diagnostic logs ONLY when user actively opens the app on Wi-Fi (max once per 5 min)
+        DiagLog.scheduleAutoUpload(false);
     }
 
     @Override
@@ -618,25 +620,49 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
         ScrollView sv = makeRoundScroll();
         LinearLayout col = makeCol();
+        // Compact top padding so QR + status fit cleanly inside the 466x466 circle
+        col.setPadding(dp(20), dp(18), dp(20), dp(40));
         sv.addView(col);
 
-        TextView hdr = makeHeader(qrDeviceMode ? "Код ya.ru/device" : "Яндекс Паспорт QR");
+        TextView hdr = makeHeader(qrDeviceMode ? "Код ya.ru/device" : "Вход по QR");
+        hdr.setPadding(0, 0, 0, dp(4));
         col.addView(hdr);
 
-        final ImageView qrImg = new ImageView(this);
-        int qrPx = dp(148);
+        // QR container with built-in "Идёт генерация..." overlay inside the box
+        int qrPx = dp(132);
+        FrameLayout qrBox = new FrameLayout(this);
+        qrBox.setBackgroundColor(Color.WHITE);
         LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(qrPx, qrPx);
         qrLp.gravity = Gravity.CENTER_HORIZONTAL;
-        qrLp.setMargins(0, dp(4), 0, dp(6));
+        qrLp.setMargins(0, dp(2), 0, dp(5));
+
+        final ImageView qrImg = new ImageView(this);
         qrImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        qrImg.setBackgroundColor(Color.WHITE);
-        col.addView(qrImg, qrLp);
+        qrBox.addView(qrImg, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final LinearLayout qrLoader = new LinearLayout(this);
+        qrLoader.setOrientation(LinearLayout.VERTICAL);
+        qrLoader.setGravity(Gravity.CENTER);
+        ProgressBar pb = new ProgressBar(this);
+        qrLoader.addView(pb, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView genTv = new TextView(this);
+        genTv.setText("Идёт генерация...");
+        genTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        genTv.setTextColor(Color.BLACK);
+        genTv.setGravity(Gravity.CENTER);
+        genTv.setPadding(dp(6), dp(6), dp(6), 0);
+        qrLoader.addView(genTv);
+        qrBox.addView(qrLoader, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        col.addView(qrBox, qrLp);
 
         final TextView statusTv = new TextView(this);
-        statusTv.setText("Генерация QR...");
-        statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        statusTv.setText("Подключение к Яндексу...");
+        statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         statusTv.setTextColor(C_YELLOW);
         statusTv.setGravity(Gravity.CENTER);
+        statusTv.setPadding(dp(4), 0, dp(4), dp(6));
         col.addView(statusTv);
 
         col.addView(makeSmallBtn(qrDeviceMode ? "⇄ Паспорт QR (Яндекс Go)" : "⇄ Резерв: ya.ru/device",
@@ -655,17 +681,18 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         enableCrownScroll(sv);
 
         final boolean useDevice = qrDeviceMode;
-        netExec.execute(() -> runQrFlow(useDevice, qrImg, statusTv));
+        netExec.execute(() -> runQrFlow(useDevice, qrImg, qrLoader, statusTv));
     }
 
-    private void runQrFlow(boolean useDevice, ImageView qrImg, TextView statusTv) {
+    private void runQrFlow(boolean useDevice, ImageView qrImg, View qrLoader, TextView statusTv) {
         try {
             if (!useDevice) {
                 YandexAuth.PassportQrSession s = auth.startPassportQr();
                 Bitmap bmp = QrEncoder.renderBitmap(s.qrUrl, 360);
                 ui.post(() -> {
+                    qrLoader.setVisibility(View.GONE);
                     qrImg.setImageBitmap(bmp);
-                    statusTv.setText("Наведите камеру →\nподтвердите в Яндекс Go / Музыке");
+                    statusTv.setText("Отсканируйте камерой");
                 });
                 long deadline = System.currentTimeMillis() + 180_000L;
                 while (!qrCancelled && System.currentTimeMillis() < deadline) {
@@ -678,14 +705,15 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     }
                 }
                 if (!qrCancelled) {
-                    ui.post(() -> statusTv.setText("Время QR вышло. Нажмите «Обновить QR»."));
+                    ui.post(() -> statusTv.setText("QR устарел — нажмите «Обновить»"));
                 }
             } else {
                 YandexAuth.DeviceCodeSession s = auth.startDeviceCode();
                 Bitmap bmp = QrEncoder.renderBitmap(s.qrUrl, 360);
                 ui.post(() -> {
+                    qrLoader.setVisibility(View.GONE);
                     qrImg.setImageBitmap(bmp);
-                    statusTv.setText("Код: " + s.userCode + "\nya.ru/device");
+                    statusTv.setText("Отсканируйте камерой • Код: " + s.userCode);
                 });
                 long deadline = System.currentTimeMillis() + 280_000L;
                 while (!qrCancelled && System.currentTimeMillis() < deadline) {
@@ -700,7 +728,10 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }
         } catch (Throwable t) {
             DiagLog.e("AUTH", "QR flow failed deviceMode=" + useDevice, t);
-            ui.post(() -> statusTv.setText("Ошибка: " + t.getMessage()));
+            ui.post(() -> {
+                qrLoader.setVisibility(View.GONE);
+                statusTv.setText("Ошибка: " + t.getMessage());
+            });
         }
     }
 

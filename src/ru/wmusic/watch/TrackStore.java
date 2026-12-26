@@ -23,6 +23,19 @@ import java.util.Map;
 public final class TrackStore {
     public static final String BUILTIN_TEST_ID = "builtin_bg_test_wav";
 
+    private static volatile TrackStore instance;
+
+    public static TrackStore getInstance(Context ctx) {
+        if (instance == null) {
+            synchronized (TrackStore.class) {
+                if (instance == null) {
+                    instance = new TrackStore(ctx);
+                }
+            }
+        }
+        return instance;
+    }
+
     private final Context ctx;
     private final File offlineDir;
     private final File cacheDir;

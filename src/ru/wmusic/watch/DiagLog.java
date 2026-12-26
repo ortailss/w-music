@@ -2,6 +2,9 @@ package ru.wmusic.watch;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
@@ -88,7 +91,6 @@ public final class DiagLog {
     public static void e(String cat, String msg, Throwable t) {
         String extra = t == null ? "" : (" | " + t.getClass().getSimpleName() + ": " + t.getMessage());
         append("E", cat, msg + extra);
-        scheduleAutoUpload(true);
     }
 
     private static void append(String level, String cat, String msg) {
@@ -175,10 +177,27 @@ public final class DiagLog {
     }
 
     public static void scheduleAutoUpload(boolean urgent) {
+        if (!isWifiConnected()) return; // Never wake radio or waste battery without Wi-Fi
         long now = SystemClock.elapsedRealtime();
-        if (!urgent && now - lastAutoUploadMs < 40_000L) return;
+        long minGap = urgent ? 60_000L : 300_000L; // Max once per 5 min (1 min if urgent)
+        if (now - lastAutoUploadMs < minGap) return;
         lastAutoUploadMs = now;
         uploadNow(null);
+    }
+
+    private static boolean isWifiConnected() {
+        Context ctx = appCtx;
+        if (ctx == null) return false;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            Network net = cm.getActiveNetwork();
+            if (net == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(net);
+            return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public interface UploadCallback {

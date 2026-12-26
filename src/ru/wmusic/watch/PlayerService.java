@@ -17,7 +17,6 @@ import android.media.MediaMetadata;
 import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
-import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
 import android.os.Binder;
 import android.os.Build;
@@ -43,7 +42,7 @@ import java.util.concurrent.Executors;
 public final class PlayerService extends Service {
     private static final String CHANNEL_ID = "wmusic_playback";
     private static final int NOTIF_ID = 101;
-    private static final long HEARTBEAT_MS = 30_000L;
+    private static final long HEARTBEAT_MS = 120_000L; // Local file only, every 2 min (zero network!)
 
     public interface StateListener {
         void onPlayerStateChanged();
@@ -63,8 +62,7 @@ public final class PlayerService extends Service {
     private MediaSession mediaSession;
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
-    private PowerManager.WakeLock wakeLock;
-    private WifiManager.WifiLock wifiLock;
+    private PowerManager.WakeLock transitionLock;
 
     private YandexAuth auth;
     private YandexMusicApi api;
@@ -75,6 +73,7 @@ public final class PlayerService extends Service {
     private boolean loopSingle = false;
     private boolean prefer320 = false;
     private volatile boolean isPreparing = false;
+    private volatile boolean isPrepared = false;
     private volatile boolean isPlaying = false;
     private volatile boolean isOfflineCurrent = false;
     private volatile String statusText = "";
@@ -96,7 +95,6 @@ public final class PlayerService extends Service {
                         + " pos=" + posSec + "/" + durSec + "s"
                         + " bat=" + getBatteryPct() + "%"
                         + " track=" + (cur != null ? cur.id : "none"));
-                DiagLog.scheduleAutoUpload(false);
                 mainHandler.postDelayed(this, HEARTBEAT_MS);
             }
         }
@@ -116,7 +114,6 @@ public final class PlayerService extends Service {
             } else if (Intent.ACTION_SCREEN_ON.equals(act)) {
                 screenOn = true;
                 DiagLog.i("SYS", "SCREEN_ON playing=" + isPlaying + " bat=" + getBatteryPct() + "%");
-                DiagLog.scheduleAutoUpload(false);
             }
         }
     };
@@ -139,19 +136,15 @@ public final class PlayerService extends Service {
         DiagLog.i("SVC", "PlayerService onCreate");
         auth = new YandexAuth(this);
         api = new YandexMusicApi(auth);
-        store = new TrackStore(this);
+        store = TrackStore.getInstance(this);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
 
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null) {
             screenOn = pm.isInteractive();
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wmusic:playback");
-            wakeLock.setReferenceCounted(false);
-        }
-        WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-        if (wm != null) {
-            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "wmusic:stream");
-            wifiLock.setReferenceCounted(false);
+            // Short lock held ONLY for a few seconds during track switch; MediaPlayer manages playback lock itself
+            transitionLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wmusic:transition");
+            transitionLock.setReferenceCounted(false);
         }
 
         createNotificationChannel();
@@ -235,11 +228,13 @@ public final class PlayerService extends Service {
     public String getStatusText() { return statusText; }
 
     public int getPositionMs() {
-        try { return mp != null ? mp.getCurrentPosition() : 0; } catch (Throwable t) { return 0; }
+        if (!isPrepared || mp == null) return 0;
+        try { return mp.getCurrentPosition(); } catch (Throwable t) { return 0; }
     }
 
     public int getDurationMs() {
-        try { return mp != null ? mp.getDuration() : 0; } catch (Throwable t) { return 0; }
+        if (!isPrepared || mp == null) return 0;
+        try { return mp.getDuration(); } catch (Throwable t) { return 0; }
     }
 
     public void playQueue(List<Track> tracks, int startIndex, boolean loop) {
@@ -262,34 +257,32 @@ public final class PlayerService extends Service {
         enterForeground(track, "Загрузка...");
 
         isPreparing = true;
+        isPrepared = false;
         isPlaying = false;
         statusText = "Подготовка...";
-        acquireLocks(true);
+        acquireTransitionLock();
         notifyUi();
 
         final Track target = track;
+        // Fast path: if offline file exists, start immediately on main thread without waking Wi-Fi!
+        String local = target.localPath;
+        if (local == null || !new File(local).exists()) {
+            local = store.getLocalPath(target.id);
+        }
+        if (local != null && new File(local).exists()) {
+            startMediaPlayer(target, local, true);
+            return;
+        }
+
         ioExec.execute(() -> {
             try {
-                // Prefer local offline copy if present!
-                String local = target.localPath;
-                if (local == null || !new File(local).exists()) {
-                    local = store.getLocalPath(target.id);
-                }
-                final String dataSource;
-                final boolean offline;
-                if (local != null && new File(local).exists()) {
-                    dataSource = local;
-                    offline = true;
-                } else {
-                    dataSource = api.resolveDirectMp3Url(target.id, prefer320);
-                    offline = false;
-                }
-
-                mainHandler.post(() -> startMediaPlayer(target, dataSource, offline));
+                final String dataSource = api.resolveDirectMp3Url(target.id, prefer320);
+                mainHandler.post(() -> startMediaPlayer(target, dataSource, false));
             } catch (Throwable t) {
                 DiagLog.e("PLAYER", "resolve failed track=" + target.id, t);
                 mainHandler.post(() -> {
                     isPreparing = false;
+                    releaseTransitionLock();
                     statusText = "Ошибка: " + t.getMessage();
                     notifyUi();
                 });
@@ -303,9 +296,6 @@ public final class PlayerService extends Service {
             DiagLog.w("AUDIO", "AudioFocus denied");
         }
         isOfflineCurrent = offline;
-        if (offline && wifiLock != null && wifiLock.isHeld()) {
-            wifiLock.release(); // Save battery when playing offline!
-        }
 
         try {
             mp = new MediaPlayer();
@@ -318,9 +308,11 @@ public final class PlayerService extends Service {
             mp.setDataSource(dataSource);
             mp.setOnPreparedListener(player -> {
                 isPreparing = false;
+                isPrepared = true;
                 isPlaying = true;
                 statusText = offline ? "Офлайн" : "Онлайн";
                 player.start();
+                releaseTransitionLock();
                 DiagLog.i("PLAYER", "STARTED track=" + track.id + " offline=" + offline
                         + " dur=" + (player.getDuration() / 1000) + "s");
                 updateMediaSession(track, PlaybackState.STATE_PLAYING);
@@ -338,9 +330,10 @@ public final class PlayerService extends Service {
             mp.setOnErrorListener((player, what, extra) -> {
                 DiagLog.w("PLAYER", "MediaPlayer ERROR what=" + what + " extra=" + extra + " track=" + track.id);
                 isPreparing = false;
+                isPrepared = false;
                 isPlaying = false;
+                releaseTransitionLock();
                 statusText = "Ошибка плеера (" + what + "/" + extra + ")";
-                DiagLog.scheduleAutoUpload(true);
                 notifyUi();
                 return true;
             });
@@ -348,7 +341,9 @@ public final class PlayerService extends Service {
         } catch (Throwable t) {
             DiagLog.e("PLAYER", "startMediaPlayer failed", t);
             isPreparing = false;
+            isPrepared = false;
             isPlaying = false;
+            releaseTransitionLock();
             statusText = "Ошибка запуска";
             notifyUi();
         }
@@ -376,9 +371,8 @@ public final class PlayerService extends Service {
     }
 
     public void resume() {
-        if (mp != null && !isPlaying && !isPreparing) {
+        if (mp != null && isPrepared && !isPlaying && !isPreparing) {
             requestAudioFocus();
-            acquireLocks(!isOfflineCurrent);
             try { mp.start(); } catch (Throwable ignored) {}
             isPlaying = true;
             statusText = isOfflineCurrent ? "Офлайн" : "Онлайн";
@@ -414,7 +408,7 @@ public final class PlayerService extends Service {
 
     public void stopPlayback() {
         releasePlayer();
-        releaseLocks();
+        releaseTransitionLock();
         abandonAudioFocus();
         isPlaying = false;
         isPreparing = false;
@@ -457,21 +451,15 @@ public final class PlayerService extends Service {
         }
     }
 
-    private void acquireLocks(boolean needWifi) {
-        if (wakeLock != null && !wakeLock.isHeld()) {
-            wakeLock.acquire(4 * 60 * 60 * 1000L);
-        }
-        if (needWifi && wifiLock != null && !wifiLock.isHeld()) {
-            wifiLock.acquire();
+    private void acquireTransitionLock() {
+        if (transitionLock != null && !transitionLock.isHeld()) {
+            transitionLock.acquire(10_000L); // Auto-releases after 10s max
         }
     }
 
-    private void releaseLocks() {
-        if (wakeLock != null && wakeLock.isHeld()) {
-            try { wakeLock.release(); } catch (Throwable ignored) {}
-        }
-        if (wifiLock != null && wifiLock.isHeld()) {
-            try { wifiLock.release(); } catch (Throwable ignored) {}
+    private void releaseTransitionLock() {
+        if (transitionLock != null && transitionLock.isHeld()) {
+            try { transitionLock.release(); } catch (Throwable ignored) {}
         }
     }
 
@@ -518,6 +506,7 @@ public final class PlayerService extends Service {
     }
 
     private void releasePlayer() {
+        isPrepared = false;
         if (mp != null) {
             try { mp.stop(); } catch (Throwable ignored) {}
             try { mp.release(); } catch (Throwable ignored) {}
@@ -534,18 +523,16 @@ public final class PlayerService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         DiagLog.w("SVC", "onTaskRemoved playing=" + isPlaying);
-        DiagLog.scheduleAutoUpload(true);
         super.onTaskRemoved(rootIntent);
     }
 
     @Override
     public void onDestroy() {
         DiagLog.w("SVC", "PlayerService onDestroy playing=" + isPlaying);
-        DiagLog.uploadNow(null);
         mainHandler.removeCallbacks(heartbeatTask);
         try { unregisterReceiver(sysReceiver); } catch (Throwable ignored) {}
         releasePlayer();
-        releaseLocks();
+        releaseTransitionLock();
         abandonAudioFocus();
         if (mediaSession != null) {
             mediaSession.setActive(false);
