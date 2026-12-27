@@ -1,32 +1,32 @@
-# W-music — Standalone Offline Music Player for Huawei Watch 3 / 4 & Wear OS
+# W-Music — Standalone Offline Music Player for Huawei Watch 3 / 4 & Wear OS
 
-> Ultra-lightweight (~169 KB), open-source standalone smartwatch music player designed for round AMOLED screens (466×466) with zero Google Play Services (GMS) dependency. Supports Yandex Music, Navidrome / Subsonic / OpenSubsonic, SoundCloud, and local MP3 / M4A / AAC / WAV / OGG / FLAC uploads over token-protected Wi-Fi QR. Built for offline listening on Bluetooth headphones without a phone or internet.
+> Ultra-lightweight (~173 KB, v1.3.1), open-source standalone smartwatch music player designed for round AMOLED screens (466×466) with zero Google Play Services (GMS) dependency. Works on both **Huawei Watch 3 / 4** (HarmonyOS 2–4, paired with iPhone or Android) and **Wear OS 2 / 3 / 4 / 5** (Samsung Galaxy Watch, Google Pixel Watch, TicWatch, Xiaomi Watch 2, OnePlus Watch, Fossil, Oppo Watch). Supports Yandex Music (Яндекс Музыка), Navidrome / Subsonic / OpenSubsonic, SoundCloud, and uploading individual audio files or entire music folders (as watch playlists) over a 5-language token-protected Wi-Fi Companion.
 
 - Official Website & 1-Line Installers: https://ortailss.github.io/w-music/
 - GitHub Repository (Source Code): https://github.com/ortailss/w-music
-- Latest Release (`W-music.apk`): https://github.com/ortailss/w-music/releases/latest
+- Latest Release (`W-music.apk`, v1.3.1): https://github.com/ortailss/w-music/releases/latest
 - Bug Reports & Feature Requests (Issues): https://github.com/ortailss/w-music/issues
-- Languages supported in-app & on website: Russian (RU), English (EN), Chinese (中文), Spanish (ES), German (DE).
+- Languages supported in-app, Wi-Fi Companion & website: Russian (RU), English (EN), Chinese (中文), Spanish (ES), German (DE).
 
-## What Problem W-music Solves (RU & EN)
+## What Problem W-Music Solves (RU & EN)
 
-1. **Huawei Watch 3 / 3 Pro / 4 / 4 Pro (HarmonyOS 2–4, Android 10 subsystem without GMS):**
-   - Official phone music apps (such as modified Yandex Music APK from 4PDA) are 100+ MB, only patch screen DPI, keep an awkward phone layout on a round 466×466 screen, drain battery, and do not integrate properly with the built-in Huawei Watch media widget.
-   - Official Wear OS music apps fail to install on Huawei Watch 3/4 due to missing Google Play Services / Wear OS libraries.
-   - **W-music solution:** pure Android SDK APK (~169 KB, zero GMS, zero Wear OS SDK, zero third-party trackers) built specifically for round watch screens: large playback controls, circular perimeter progress bar, rotary crown scrolling & volume control, native `MediaSession` + `ForegroundService` integration (controlled from Huawei Watch system widget & Bluetooth headset buttons with screen off), and full offline track caching for running/walking without a phone.
-   - **Works with both iPhone and Android:** once installed on Huawei Watch 3/4, W-music runs 100% standalone on the watch — including login via QR code and transferring local MP3s directly from Safari on iPhone.
+1. **Huawei Watch 3 / 3 Pro / 4 / 4 Pro (HarmonyOS 2–4, Android 10 subsystem without GMS) & Wear OS:**
+   - Patched phone music apps (such as modified Yandex Music APK from 4PDA) are 100+ MB, only change screen DPI, keep an awkward phone layout on a round 466×466 screen, drain battery, and do not integrate properly with the built-in watch media widget.
+   - Official Wear OS music apps cannot be installed on Huawei Watch 3/4 due to missing Google Play Services / Wear OS libraries, while Wear OS users also lack a lightweight multi-source offline player for Yandex Music + Navidrome/Subsonic + SoundCloud + local folders.
+   - **W-Music solution:** pure Android SDK APK (~173 KB, zero GMS, zero Wear OS SDK, zero trackers) built specifically for round watch screens: large playback controls, circular perimeter progress bar, rotary crown scrolling & volume control, native `MediaSession` + `ForegroundService` integration (controlled from watch system widget & Bluetooth headset buttons with screen off), and full offline track caching for running/walking without a phone.
+   - **Works with both iPhone and Android:** once installed on Huawei Watch 3/4, W-Music runs 100% standalone on the watch — including QR login and uploading local MP3 folders directly from Safari on iPhone.
 
 2. **4 Switchable Music Sources (1 Tap in App):**
    - **Yandex Music (Яндекс Музыка):** 1-tap QR login via Yandex Passport (scan with phone camera → confirms in Yandex Go / Yandex Music; `ya.ru/device` fallback), full playlists, Liked tracks, Like/Dislike buttons, infinite My Wave ("Моя волна") with mood presets, and finger-drag Offline Wave count picker (5–100 tracks downloaded in one tap).
    - **Navidrome / Subsonic / OpenSubsonic:** connect any self-hosted server via phone/PC QR form (salted MD5 auth), browse playlists, Starred/Favorites, Random Mix, and cache DRM-free tracks offline.
    - **SoundCloud:** link your public SoundCloud profile via phone/PC QR form — stream and download likes, tracks, and playlists offline.
-   - **Local MP3 / M4A / AAC / WAV / OGG / FLAC:** embedded token-protected Wi-Fi HTTP server inside the watch. Scan QR from iPhone, Android, Windows, macOS, or Linux browser and drag-and-drop audio files directly to the watch (auto-stops after 10 minutes of idle time, private LAN only, single-use random 8-char token).
+   - **Local MP3 / M4A / AAC / WAV / OGG / FLAC & Folders as Playlists:** embedded 5-language Wi-Fi Companion HTTP server inside the watch. Drag-and-drop entire music folders on PC (or type a playlist name and pick files on iPhone/Android) — each folder automatically becomes its own offline playlist (`📁 FolderName`) on the watch. Auto-stops after 10 minutes of idle time, private LAN only, 16-char one-time QR token (`X-Upload-Token`), Host/Origin checks against DNS rebinding & CSRF.
 
 ## Smartwatch Compatibility
 
-- **Huawei Watch 3 / 3 Pro / 3 Pro New / 4 / 4 Pro / 4 Pro Space Edition (HarmonyOS 2–4):** Full support. 1-line auto-install over Wi-Fi (`IP:5555`) from Windows, macOS, Linux, iPhone (a-Shell), or Android (Termux). In-app self-updates directly from GitHub Releases.
+- **Huawei Watch 3 / 3 Pro / 3 Pro New / 4 / 4 Pro / 4 Pro Space Edition (HarmonyOS 2–4):** Full support (works with both iPhone and Android). 1-line auto-install over Wi-Fi (`IP:5555`) from Windows, macOS, Linux, iPhone (a-Shell), or Android (Termux). In-app self-updates directly from GitHub Releases.
 - **Wear OS 2 & Wear OS 3** (TicWatch Pro 3 / Ultra / E3, Fossil Gen 5/6, Oppo Watch, Xiaomi Mi Watch, Suunto 7, Galaxy Watch 4/5 on Wear OS 3.5): Full support, including 1-line Wi-Fi auto-install (`IP:5555`).
-- **Wear OS 4 & Wear OS 5** (Samsung Galaxy Watch 4/5/6/7/8/Ultra/FE, Google Pixel Watch 1–3, Xiaomi Watch 2 / 2 Pro, OnePlus Watch 2/3, TicWatch Pro 5): The W-music APK works fully, but Wear OS 4/5 replaced classic port `5555` Wi-Fi debugging with TLS Wireless Debugging + 6-digit pairing code. Install `W-music.apk` via `adb pair` + `adb install`, or from Android using Wear Installer 2 / Bugjaeger / WearPlay.
+- **Wear OS 4 & Wear OS 5** (Samsung Galaxy Watch 4/5/6/7/8/Ultra/FE, Google Pixel Watch 1–3, Xiaomi Watch 2 / 2 Pro, OnePlus Watch 2/3, TicWatch Pro 5): The `W-music.apk` works fully, but Wear OS 4/5 replaced classic port `5555` Wi-Fi debugging with TLS Wireless Debugging + 6-digit pairing code. Install `W-music.apk` via `adb pair` + `adb install`, or from Android using Wear Installer 2 / Bugjaeger / WearPlay.
 - **Huawei Watch GT 2–6 / Watch Fit / Watch Ultimate 1 (LiteOS):** Not supported (closed RTOS without Android APK support).
 - **Huawei Watch 5 / Watch Ultimate 2 (HarmonyOS 5 / NEXT):** Not supported (no Android APK subsystem; HarmonyOS NEXT requires signed `.hap` via AppGallery).
 - **Apple Watch / Garmin / Amazfit:** Not supported (closed watchOS / proprietary OS).
@@ -40,7 +40,12 @@
 
 ## Security, Privacy & Updates
 
-- Strict HTTPS for all public services (Yandex, SoundCloud, GitHub Releases). Zero telemetry, zero analytics; diagnostic log upload is OFF by default.
+- Strict HTTPS for all public services (Yandex, SoundCloud, GitHub Releases). Zero telemetry, zero analytics, zero log networking code in the app.
 - `android:allowBackup="false"` protects OAuth tokens and server credentials from ADB backup extraction.
-- In-app self-updater downloads `W-music.apk` directly from `https://github.com/ortailss/w-music/releases/latest`, verifies anti-downgrade version code and SHA-256 signing certificate pinning (APK Signing Block v2/v3 parser) before installing.
+- In-app self-updater and `iphone-install.py` verify strict primary-signer APK Signing Block v2/v3 SHA-256 certificate pinning and anti-downgrade version code before installing.
+- Automated security test suite (`tests/run_security_suite.py` + `tests/SecurityTest.java`) verifies path traversal defense, domain allowlists, cert pinning, and SAST rules.
 - Independent open-source community project; not affiliated with Yandex, SoundCloud, or Huawei.
+
+## Another Open-Source Smartwatch Project by Us
+
+- **M-Кошелёк (M-Wallet):** https://ortailss.github.io/mir-wallet-hw3/ · GitHub: https://github.com/ortailss/mir-wallet-hw3 — contactless Mir Pay (Мир Пэй) NFC payments + offline loyalty / discount barcodes (30+ Russian retail chains) for **Huawei Watch 3 / 4** (works with both iPhone and Android) and **Wear OS**, with a unified 1-click Wi-Fi installer without Bugjaeger.

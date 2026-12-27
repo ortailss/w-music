@@ -10,7 +10,7 @@
 [![Последний релиз](https://img.shields.io/github/v/release/ortailss/w-music?label=Релиз&color=56a8ff&style=for-the-badge)](https://github.com/ortailss/w-music/releases/latest)
 [![Issues](https://img.shields.io/github/issues/ortailss/w-music?label=Вопросы_и_идеи&color=ffb433&style=for-the-badge)](https://github.com/ortailss/w-music/issues)
 
-Ультралёгкий (**~169 КБ APK**) автономный плеер без Google-сервисов для **Huawei Watch 3 / 4** (HarmonyOS 2–4) и **Wear OS** с интерфейсом под круглый AMOLED-экран 466×466.
+Ультралёгкий (**~173 КБ APK**) автономный плеер без Google-сервисов для **Huawei Watch 3 / 4** (HarmonyOS 2–4, работает с iPhone и Android) и **Wear OS 2–5** с интерфейсом под круглый AMOLED-экран 466×466.
 
 👉 **Пошаговая инструкция (Windows · macOS · Linux · iPhone · Android):** **[https://ortailss.github.io/w-music/](https://ortailss.github.io/w-music/)**
 
@@ -22,7 +22,7 @@
 - **SoundCloud** — подключение профиля по QR, лайки/треки/плейлисты и офлайн-скачивание.
 - **Свои MP3 / M4A / AAC / WAV / OGG / FLAC** — встроенный защищённый **мультиязычный Wi-Fi загрузчик** по QR-коду: можно закидывать как отдельные файлы, так и **целые папки с музыкой (каждая папка становится отдельным плейлистом на часах)** с iPhone Safari, Android Chrome или ПК.
 
-## Возможности (v1.3.0)
+## Возможности (v1.3.1)
 - **5 языков с мгновенным переключением прямо на часах:** Русский, English, 简体中文, Español, Deutsch (+ Авто).
 - **Обновление прямо с часов** — проверка и установка новых версий с GitHub Releases прямо в настройках W-music с криптографической проверкой подписи SHA-256 (на Huawei Watch 3/4 через локальный ADB, на Wear OS через PackageInstaller).
 - **Настоящий часовой UI** — круговая дуга прогресса по краю экрана, свайп-назад, коронка громкости, векторные кнопки, Shuffle и Repeat.
@@ -66,6 +66,12 @@
 1. Модель часов и версию прошивки (например, `Huawei Watch 3, HarmonyOS 3.0` или `Galaxy Watch 6, Wear OS 5`).
 2. Какой сервис музыки был выбран (Яндекс Музыка / Navidrome / SoundCloud / локальные MP3).
 3. Что именно произошло (текст ошибки или фото экрана часов).
+
+---
+
+## Ещё один наш открытый проект для часов
+
+- **💳 [M-Кошелёк](https://ortailss.github.io/mir-wallet-hw3/)** ([GitHub](https://github.com/ortailss/mir-wallet-hw3)) — бесконтактная оплата **Mir Pay** (работает с iPhone и Android) + офлайн скидочные карты 30+ сетей РФ на **Huawei Watch 3 / 4** и **Wear OS**.
 
 ---
 

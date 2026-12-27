@@ -10,7 +10,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/ortailss/w-music?label=Release&color=56a8ff&style=for-the-badge)](https://github.com/ortailss/w-music/releases/latest)
 [![Issues](https://img.shields.io/github/issues/ortailss/w-music?label=Bugs_&_Ideas&color=ffb433&style=for-the-badge)](https://github.com/ortailss/w-music/issues)
 
-Ultra-lightweight (**~169 KB APK**), GMS-free, offline-first music player purpose-built for **Huawei Watch 3 / 4** (HarmonyOS 2–4) and **Wear OS** round AMOLED screens (466×466).
+Ultra-lightweight (**~173 KB APK**), GMS-free, offline-first music player purpose-built for **Huawei Watch 3 / 4** (HarmonyOS 2–4, works with iPhone & Android) and **Wear OS 2–5** round AMOLED screens (466×466).
 
 👉 **Step-by-step install guide (Windows · macOS · Linux · iPhone · Android):** **[https://ortailss.github.io/w-music/](https://ortailss.github.io/w-music/)**
 
@@ -22,7 +22,7 @@ Ultra-lightweight (**~169 KB APK**), GMS-free, offline-first music player purpos
 - **SoundCloud** — link your profile via QR, browse likes/tracks/playlists, stream & download offline.
 - **Local MP3 / M4A / AAC / WAV / OGG / FLAC** — built-in token-protected **5-language Wi-Fi transfer server** via QR code: drag-and-drop individual files or **entire music folders (automatically created as playlists on your watch)** from iPhone Safari, Android Chrome, or desktop browsers.
 
-## Key Features (v1.3.0)
+## Key Features (v1.3.1)
 - **5 Built-in Languages** with instant in-app switching: **English, Русский, 简体中文, Español, Deutsch** (+ Auto system locale).
 - **In-App Self-Updates** — check & install new versions straight from the watch via GitHub Releases with SHA-256 signing certificate verification (works on Huawei Watch 3/4 via local ADB and on Wear OS via PackageInstaller).
 - **True Watch UX** — circular perimeter progress arc, native left-to-right swipe-back, rotary crown volume & scrolling, unified vector icons, Shuffle & Repeat.
@@ -73,6 +73,12 @@ When reporting a bug, please include:
 1. Watch model & OS version (e.g. `Huawei Watch 3 Pro, HarmonyOS 3.0` or `Galaxy Watch 6, Wear OS 5`).
 2. Active music source (Yandex Music / Navidrome / SoundCloud / Local MP3).
 3. What happened (error text or photo of the watch screen).
+
+---
+
+## Another Open-Source Smartwatch Project by Us
+
+- **💳 [M-Кошелёк (M-Wallet)](https://ortailss.github.io/mir-wallet-hw3/)** ([GitHub](https://github.com/ortailss/mir-wallet-hw3)) — contactless **Mir Pay** NFC payments + offline loyalty / discount cards (30+ Russian retail chains) for **Huawei Watch 3 / 4** (iPhone & Android) and **Wear OS**.
 
 ---
 

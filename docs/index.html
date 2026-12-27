@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="icon.png"/>
 <link rel="apple-touch-icon" href="icon.png"/>
 <meta name="description" content="Ультралёгкий (~169 КБ) автономный музыкальный плеер для Huawei Watch 3 / 4 (HarmonyOS, работает и с iPhone!) и Wear OS: Яндекс Музыка (Моя волна, плейлисты, QR-вход), Navidrome / Subsonic, SoundCloud и загрузка своих MP3 по Wi-Fi. Установка в 1 команду без Bugjaeger."/>
-<meta name="keywords" content="Яндекс Музыка на часы, Huawei Watch 3, Huawei Watch 4, Huawei Watch 3 Pro, Huawei Watch 4 Pro, HarmonyOS, Wear OS, автономный плеер для часов, музыка на часах без телефона, офлайн музыка Huawei Watch, Navidrome Wear OS, Subsonic smartwatch, SoundCloud watch, W-music, MP3 на Huawei Watch с iPhone"/>
+<meta name="keywords" content="Яндекс Музыка на часы, Яндекс Музыка Wear OS, Huawei Watch 3, Huawei Watch 4, Huawei Watch 3 Pro, Huawei Watch 4 Pro, HarmonyOS, Wear OS, Galaxy Watch offline music, Pixel Watch MP3, TicWatch music player, автономный плеер для часов, музыка на часах без телефона, офлайн музыка Huawei Watch, Navidrome Wear OS, Subsonic smartwatch, SoundCloud watch, W-music, MP3 на Huawei Watch с iPhone"/>
 <link rel="canonical" href="https://ortailss.github.io/w-music/"/>
 <meta name="robots" content="index,follow,max-image-preview:large"/>
 <meta property="og:type" content="website"/>
@@ -36,8 +36,8 @@
       "alternateName": ["W-music Watch", "Яндекс Музыка для Huawei Watch 3 / 4"],
       "applicationCategory": "MusicApplication",
       "operatingSystem": "HarmonyOS 2, HarmonyOS 3, HarmonyOS 4, Android 10+, Wear OS 2, Wear OS 3, Wear OS 4, Wear OS 5",
-      "softwareVersion": "1.3.0",
-      "fileSize": "169KB",
+      "softwareVersion": "1.3.1",
+      "fileSize": "173KB",
       "inLanguage": ["ru", "en", "zh", "es", "de"],
       "url": "https://ortailss.github.io/w-music/",
       "downloadUrl": "https://github.com/ortailss/w-music/releases/latest/download/W-music.apk",
@@ -478,11 +478,25 @@
     </div>
   </section>
 
+  <!-- CROSS-LINK: M-WALLET -->
+  <section class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;background:linear-gradient(135deg,#111824,#141d2e);margin-bottom:36px">
+    <div style="flex:1 1 320px">
+      <div style="font-size:12px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px" data-i="xlink_eyebrow">Ещё один наш открытый проект для часов</div>
+      <h3 style="margin:0 0 6px;font-size:19px" data-i="xlink_title">💳 M-Кошелёк — оплата Mir Pay и скидочные карты на Huawei Watch 3 / 4 и Wear OS</h3>
+      <p style="margin:0;color:var(--muted);font-size:14px" data-i="xlink_desc">Бесконтактная оплата картами «Мир» (работает и с iPhone, и с Android) + офлайн скидочные карты 30+ сетей РФ прямо на запястье с единым установщиком без Bugjaeger.</p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px">
+      <a class="btn btn-primary" href="https://ortailss.github.io/mir-wallet-hw3/" target="_blank" rel="noopener" data-i="xlink_open">Открыть M-Кошелёк ↗</a>
+      <a class="btn btn-ghost" href="https://github.com/ortailss/mir-wallet-hw3" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </section>
+
   <footer>
     <div style="margin-bottom:8px">
       <a href="https://github.com/ortailss/w-music" target="_blank" rel="noopener">GitHub</a> &nbsp;•&nbsp;
       <a href="https://github.com/ortailss/w-music/releases/latest" target="_blank" rel="noopener">Releases</a> &nbsp;•&nbsp;
-      <a href="https://github.com/ortailss/w-music/issues" target="_blank" rel="noopener" data-i="issues_link">Вопросы, баги и идеи (Issues) ↗</a>
+      <a href="https://github.com/ortailss/w-music/issues" target="_blank" rel="noopener" data-i="issues_link">Вопросы, баги и идеи (Issues) ↗</a> &nbsp;•&nbsp;
+      <a href="https://ortailss.github.io/mir-wallet-hw3/" target="_blank" rel="noopener" data-i="xlink_foot">Оплата Mir Pay на часах: M-Кошелёк ↗</a>
     </div>
     <span data-i="footer">Авторизация и загрузка треков происходят напрямую с официальных серверов выбранных сервисов по HTTPS.
     W-music — независимый проект с открытым исходным кодом, созданный энтузиастами. Проект не связан с ООО «Яндекс» (Яндекс Музыка), SoundCloud и Huawei; все товарные знаки принадлежат их правообладателям.</span>
@@ -492,7 +506,7 @@
 const I18N = {
   ru: {
     nav_sources:"Источники", nav_install:"Установка", nav_devices:"Часы", nav_sec:"Безопасность", nav_faq:"FAQ",
-    badge:"v1.3.0 • ~175 КБ • 5 языков • Без Google-сервисов",
+    badge:"v1.3.1 • ~173 КБ • 5 языков • Без Google-сервисов",
     sw_ym:"Яндекс Музыка", sw_loc:"Локально (MP3)",
     st_offline:"ОФЛАЙН", st_stream:"СТРИМ", st_local:"ЛОКАЛЬНО",
     m_all:"Повтор всех", m_shuf:"Вперемешку", m_one:"Повтор трека",
@@ -521,10 +535,15 @@ const I18N = {
     and_2:"Или вручную через Bugjaeger / WearPlay:",
     copy:"Скопировать команду", sec_devices:"Совместимость часов", th_model:"Модель", th_sup:"Поддержка",
     sec_security:"Безопасность и приватность",
-    sec_1:"Все публичные сервисы (Яндекс, SoundCloud, GitHub) работают строго по HTTPS. Никакой телеметрии и автовыгрузки логов по умолчанию.",
-    sec_2:"Встроенный Wi-Fi сервер работает только на экране загрузки, сам отключается через 10 минут простоя, принимает только локальную сеть и требует случайный одноразовый токен из QR.",
+    sec_1:"Все публичные сервисы (Яндекс, SoundCloud, GitHub) работают строго по HTTPS. Ноль телеметрии — в коде вообще нет отправки логов в сеть.",
+    sec_2:"Встроенный Wi-Fi сервер работает только на экране загрузки, сам отключается через 10 минут простоя, проверяет Host/Origin и требует 16-символьный одноразовый токен из QR.",
     sec_3:"allowBackup=\"false\" защищает токены от ADB-бэкапа. Весь исходный код открыт на GitHub и собирается чистым Android SDK за 2 секунды.",
     issues_link:"Вопросы, баги и идеи (Issues) ↗",
+    xlink_eyebrow:"Ещё один наш открытый проект для часов",
+    xlink_title:"💳 M-Кошелёк — оплата Mir Pay и скидочные карты на Huawei Watch 3 / 4 и Wear OS",
+    xlink_desc:"Бесконтактная оплата картами «Мир» (работает и с iPhone, и с Android) + офлайн скидочные карты 30+ сетей РФ прямо на запястье с единым установщиком без Bugjaeger.",
+    xlink_open:"Открыть M-Кошелёк ↗",
+    xlink_foot:"Оплата Mir Pay на часах: M-Кошелёк ↗",
     wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): сам W-music работает полностью, но эти часы требуют код сопряжения (adb pair) вместо порта 5555 — ставьте W-music.apk через Bugjaeger, WearPlay, Wear Installer 2 или adb pair на ПК.",
     sup_full:"✓ Полная (скрипт в 1 команду)", sup_w45:"✓ Работает (adb pair / Bugjaeger / WearPlay)",
     sec_faq:"Частые вопросы (FAQ)",
@@ -542,7 +561,7 @@ const I18N = {
   },
   en: {
     nav_sources:"Sources", nav_install:"Install", nav_devices:"Watches", nav_sec:"Security", nav_faq:"FAQ",
-    badge:"v1.3.0 • ~175 KB • 5 Languages • Zero GMS",
+    badge:"v1.3.1 • ~173 KB • 5 Languages • Zero GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repeat all", m_shuf:"Shuffle", m_one:"Repeat one",
@@ -571,10 +590,15 @@ const I18N = {
     and_2:"Or manually via Bugjaeger / WearPlay:",
     copy:"Copy command", sec_devices:"Supported Smartwatches", th_model:"Model", th_sup:"Support",
     sec_security:"Security & Privacy",
-    sec_1:"All public streaming/auth domains strictly enforce HTTPS. Zero telemetry and log upload is OFF by default.",
-    sec_2:"Built-in Wi-Fi upload server runs only while open (auto-stops after 10 min idle), restricts to private LAN, requires a random 8-char QR token, and blocks path traversal.",
+    sec_1:"All public streaming/auth domains strictly enforce HTTPS. Zero telemetry and zero log networking code in the app.",
+    sec_2:"Built-in Wi-Fi upload server runs only while open (auto-stops after 10 min idle), verifies Host/Origin headers, requires a 16-char QR token, and blocks path traversal.",
     sec_3:"allowBackup=\"false\" protects tokens from ADB backup extraction. 100% open source and compiles with pure Android SDK in 2 seconds.",
     issues_link:"Feedback, Bugs & Ideas (Issues) ↗",
+    xlink_eyebrow:"Another open-source smartwatch project by us",
+    xlink_title:"💳 M-Wallet (M-Кошелёк) — Mir Pay & Offline Loyalty Cards for Huawei Watch 3 / 4 & Wear OS",
+    xlink_desc:"Contactless Mir Pay NFC payments (works with both iPhone & Android) plus offline loyalty barcodes for 30+ stores right on your wrist.",
+    xlink_open:"Open M-Wallet ↗",
+    xlink_foot:"Mir Pay on watches: M-Wallet ↗",
     wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): W-music runs great, but Wear OS 4/5 requires a 6-digit pairing code (adb pair) instead of port 5555 — install W-music.apk via Wear Installer 2, Bugjaeger, WearPlay, or adb pair on PC.",
     sup_full:"✓ Full (1-line script)", sup_w45:"✓ Works (adb pair / Bugjaeger / WearPlay)",
     sec_faq:"Frequently Asked Questions (FAQ)",
@@ -592,7 +616,7 @@ const I18N = {
   },
   zh: {
     nav_sources:"音乐源", nav_install:"安装", nav_devices:"支持型号", nav_sec:"安全", nav_faq:"常见问题",
-    badge:"v1.3.0 • ~175 KB • 5 种语言 • 无需 GMS",
+    badge:"v1.3.1 • ~173 KB • 5 种语言 • 无需 GMS",
     sw_ym:"Yandex 音乐", sw_loc:"本地 MP3",
     st_offline:"离线", st_stream:"在线", st_local:"本地",
     m_all:"列表循环", m_shuf:"随机播放", m_one:"单曲循环",
@@ -624,6 +648,11 @@ const I18N = {
     sec_2:"Wi-Fi 传歌仅在打开时运行（10 分钟无操作自动关闭），仅限局域网并需随机 QR 令牌。",
     sec_3:"allowBackup=\"false\" 防止 ADB 备份导出令牌，完全开源。",
     issues_link:"反馈与建议 (Issues) ↗",
+    xlink_eyebrow:"我们的另一个开源手表项目",
+    xlink_title:"💳 M-Wallet — 适用于华为 Watch 3 / 4 与 Wear OS 的 Mir Pay 与离线会员卡",
+    xlink_desc:"支持手表独立 NFC 支付（兼容 iPhone 与 Android）以及 30+ 商超离线会员条形码。",
+    xlink_open:"打开 M-Wallet ↗",
+    xlink_foot:"手表支付: M-Wallet ↗",
     wear45_note:"Wear OS 4 / 5（Galaxy Watch 5/6/7、Pixel Watch 2/3、OnePlus Watch 2/3、Xiaomi Watch 2）：W-music 可正常运行，但系统要求 6 位配对码 (adb pair) 而非 5555 端口，请使用 Bugjaeger / Wear Installer 2 或电脑 adb pair 安装 W-music.apk。",
     sup_full:"✓ 完整支持（一键脚本）", sup_w45:"✓ 支持（adb pair / Bugjaeger）",
     sec_faq:"常见问题 (FAQ)",
@@ -641,7 +670,7 @@ const I18N = {
   },
   es: {
     nav_sources:"Fuentes", nav_install:"Instalar", nav_devices:"Relojes", nav_sec:"Seguridad", nav_faq:"FAQ",
-    badge:"v1.3.0 • ~175 KB • 5 idiomas • Sin GMS",
+    badge:"v1.3.1 • ~173 KB • 5 idiomas • Sin GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repetir todo", m_shuf:"Aleatorio", m_one:"Repetir una",
@@ -673,6 +702,11 @@ const I18N = {
     sec_2:"El servidor Wi-Fi solo funciona en pantalla activa (se apaga tras 10 min) con token QR de un solo uso.",
     sec_3:"allowBackup=\"false\" protege tus tokens. 100% código abierto.",
     issues_link:"Errores e ideas (Issues) ↗",
+    xlink_eyebrow:"Otro proyecto open-source nuestro para relojes",
+    xlink_title:"💳 M-Wallet — Mir Pay y tarjetas de fidelidad offline en Huawei Watch 3 / 4 y Wear OS",
+    xlink_desc:"Pagos sin contacto Mir Pay (compatible con iPhone y Android) y tarjetas de descuento offline en tu muñeca.",
+    xlink_open:"Abrir M-Wallet ↗",
+    xlink_foot:"Mir Pay en relojes: M-Wallet ↗",
     wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): W-music funciona perfectamente, pero requiere código de emparejamiento (adb pair) en lugar del puerto 5555 — instala W-music.apk con Wear Installer 2, Bugjaeger o adb pair en PC.",
     sup_full:"✓ Total (script en 1 línea)", sup_w45:"✓ Funciona (adb pair / Bugjaeger)",
     sec_faq:"Preguntas frecuentes (FAQ)",
@@ -690,7 +724,7 @@ const I18N = {
   },
   de: {
     nav_sources:"Quellen", nav_install:"Installation", nav_devices:"Uhren", nav_sec:"Sicherheit", nav_faq:"FAQ",
-    badge:"v1.3.0 • ~175 KB • 5 Sprachen • Ohne GMS",
+    badge:"v1.3.1 • ~173 KB • 5 Sprachen • Ohne GMS",
     sw_ym:"Yandex Music", sw_loc:"Lokal (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOKAL",
     m_all:"Alle wiederholen", m_shuf:"Zufällig", m_one:"Titel wiederholen",
@@ -722,6 +756,11 @@ const I18N = {
     sec_2:"WLAN-Upload läuft nur bei geöffnetem Bildschirm (Auto-Stopp nach 10 Min.) mit zufälligem QR-Token.",
     sec_3:"allowBackup=\"false\" schützt Tokens vor ADB-Backups. 100% Open Source.",
     issues_link:"Feedback & Fehler melden (Issues) ↗",
+    xlink_eyebrow:"Ein weiteres Open-Source-Uhrenprojekt von uns",
+    xlink_title:"💳 M-Wallet — Mir Pay & Offline-Kundenkarten für Huawei Watch 3 / 4 & Wear OS",
+    xlink_desc:"Kontaktloses Bezahlen mit Mir Pay (iPhone & Android) plus Offline-Kundenkarten direkt auf deiner Smartwatch.",
+    xlink_open:"M-Wallet öffnen ↗",
+    xlink_foot:"Mir Pay auf Uhren: M-Wallet ↗",
     wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): W-music läuft problemlos, aber Wear OS 4/5 nutzt einen 6-stelligen Kopplungscode (adb pair) statt Port 5555 — installiere W-music.apk per Wear Installer 2, Bugjaeger oder adb pair am PC.",
     sup_full:"✓ Voll (1-Zeilen-Skript)", sup_w45:"✓ Läuft (adb pair / Bugjaeger)",
     sec_faq:"Häufige Fragen (FAQ)",
