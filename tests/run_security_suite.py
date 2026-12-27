@@ -7,6 +7,7 @@ Covers:
   3. Static SAST checks (Manifest, NetworkSecurityConfig, DiagLog zero-network, XSS, secrets)
   4. Website & Wi-Fi Companion JS/JSON-LD/i18n verification
 """
+import hashlib
 import importlib.util
 import io
 import json
@@ -120,6 +121,68 @@ def run_installer_security_tests():
     if p.returncode != 0:
         fail(f"install.sh syntax error: {p.stderr}")
     ok("docs/install.sh POSIX shell syntax valid")
+
+    # Cross-platform PowerShell 5.1 & macOS regression checks
+    ps1_raw = open("docs/install.ps1", "rb").read()
+    if ps1_raw.startswith(b"\xef\xbb\xbf") or any(b > 127 for b in ps1_raw):
+        fail("docs/install.ps1 must be pure ASCII without UTF-8 BOM (PS 5.1 safety)")
+    ps1 = ps1_raw.decode("ascii")
+    for req_sym in (
+        '$ProgressPreference = "SilentlyContinue"',
+        "function Invoke-Native",
+        "@(Find-WatchAdb)",
+        "[uint32]'0xF05368C0'",
+        "0x32,0x02,0x00,0x00",
+        "function Extract-ZipSafe",
+        "kill-server",
+        "PYTHONUTF8",
+        "INSTALL_FAILED_UPDATE_INCOMPATIBLE",
+    ):
+        if req_sym not in ps1:
+            fail(f"docs/install.ps1 missing required hardening: {req_sym}")
+    if "0xAF,0x02" in ps1:
+        fail("docs/install.ps1 has wrong CNXN checksum 0x02AF (must be 0x0232)")
+    ok("docs/install.ps1 passes all PowerShell 5.1 & security regression checks")
+
+    sh_txt = open("docs/install.sh", encoding="utf-8").read()
+    for req_sym in ("xcode-select -p", "[ ! -r /dev/tty ]", "kill-server", "unzip -Z1", "INSTALL_FAILED_UPDATE_INCOMPATIBLE"):
+        if req_sym not in sh_txt:
+            fail(f"docs/install.sh missing required hardening: {req_sym}")
+    if "XXXXXX.py" in sh_txt or "exec python3" in sh_txt:
+        fail("docs/install.sh contains BSD mktemp suffix or exec-cancels-trap bug")
+    # Functional test of install.sh validate_local_target() (including 10.x.y.z!)
+    fn_block = re.search(r"validate_local_target\(\)\s*\{.*?\n\}", sh_txt, re.S).group(0)
+    sh_test = fn_block + """
+validate_local_target 192.168.1.42:5555 || exit 11
+validate_local_target 10.0.0.5:5555 || exit 12
+validate_local_target 172.20.10.2:5555 || exit 13
+validate_local_target 10.0.5:5555 && exit 14
+validate_local_target 8.8.8.8:5555 && exit 15
+validate_local_target 0.0.0.0:5555 && exit 16
+validate_local_target 192.168.1.999:5555 && exit 17
+validate_local_target 192.168.1.42:99999 && exit 18
+exit 0
+"""
+    p_val = subprocess.run(["sh", "-c", sh_test], capture_output=True, text=True)
+    if p_val.returncode != 0:
+        fail(f"install.sh validate_local_target failed (code {p_val.returncode})")
+    ok("docs/install.sh passes macOS BSD mktemp, Xcode stub & 10.x.y.z IP validation tests")
+
+    # Supply-chain SHA-256 pin consistency across all installers & docs
+    sha_ps1 = hashlib.sha256(ps1_raw).hexdigest()
+    sha_sh = hashlib.sha256(open("docs/install.sh", "rb").read()).hexdigest()
+    sha_py = hashlib.sha256(open("docs/iphone-install.py", "rb").read()).hexdigest()
+    sha_apk = hashlib.sha256(apk).hexdigest()
+    if sha_py not in ps1 or sha_py not in sh_txt:
+        fail("iphone-install.py SHA-256 pin mismatch inside install.ps1 / install.sh")
+    if sha_apk not in sh_txt:
+        fail("W-music.apk SHA-256 pin mismatch inside install.sh")
+    for doc in ("docs/index.html", "README.md", "README.ru.md", "docs/llms.txt"):
+        dtxt = open(doc, encoding="utf-8").read()
+        for label, h in (("install.ps1", sha_ps1), ("install.sh", sha_sh), ("iphone-install.py", sha_py)):
+            if h not in dtxt:
+                fail(f"{doc} missing pinned SHA-256 for {label}: {h}")
+    ok("All supply-chain SHA-256 pins match across scripts, site, README & llms.txt")
 
 
 def run_sast_checks():

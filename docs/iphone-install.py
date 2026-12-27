@@ -18,6 +18,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 
 DEFAULT_APK_URLS = [
     "https://github.com/ortailss/w-music/releases/latest/download/W-music.apk",
@@ -321,6 +322,12 @@ def _is_private_host(host: str) -> bool:
 def verify_apk_cert_pin(apk_bytes: bytes, expected_hex: str) -> None:
     if len(apk_bytes) < 64 or apk_bytes[:4] != b"PK\x03\x04":
         raise RuntimeError("Скачанный файл не является корректным APK")
+    try:
+        with zipfile.ZipFile(io.BytesIO(apk_bytes), "r") as zf:
+            if "AndroidManifest.xml" not in zf.namelist():
+                raise RuntimeError("APK не содержит AndroidManifest.xml")
+    except zipfile.BadZipFile:
+        raise RuntimeError("Повреждённый ZIP-архив APK")
     tail_len = min(len(apk_bytes), 65557)
     tail = apk_bytes[-tail_len:]
     eocd = -1
@@ -344,62 +351,81 @@ def verify_apk_cert_pin(apk_bytes: bytes, expected_hex: str) -> None:
         raise RuntimeError("Повреждённый блок подписи APK")
 
     pos, end = 8, len(block) - 24
-    matched = False
+    v2_blocks, v3_blocks = 0, 0
     while pos + 12 <= end:
         pair_len = struct.unpack_from("<Q", block, pos)[0]
         pos += 8
         if pair_len < 4 or pos + pair_len > end:
-            break
+            raise RuntimeError("Повреждён блок подписи APK")
         pair_id = struct.unpack_from("<I", block, pos)[0]
         val_off, val_end = pos + 4, pos + pair_len
         pos = val_end
-        if pair_id not in (0x7109871A, 0xF05368C0) or val_off + 4 > val_end:
+        if pair_id == 0x1B93AD61:
+            raise RuntimeError("Неподдерживаемая схема подписи APK v3.1")
+        if pair_id not in (0x7109871A, 0xF05368C0):
             continue
+        if pair_id == 0x7109871A:
+            v2_blocks += 1
+        else:
+            v3_blocks += 1
+        if val_off + 4 > val_end:
+            raise RuntimeError("Повреждён блок подписи APK")
         signers_len = struct.unpack_from("<I", block, val_off)[0]
-        sp, s_end = val_off + 4, min(val_end, val_off + 4 + signers_len)
+        sp, s_end = val_off + 4, val_off + 4 + signers_len
+        if signers_len <= 0 or s_end > val_end:
+            raise RuntimeError("Пустой блок подписантов APK")
         signer_count = 0
-        all_ok = True
-        while sp + 4 <= s_end:
+        while sp < s_end:
+            if sp + 4 > s_end:
+                raise RuntimeError("Повреждён signer в APK")
             signer_len = struct.unpack_from("<I", block, sp)[0]
             sp += 4
-            if signer_len < 4 or sp + signer_len > s_end:
-                all_ok = False
-                break
+            if signer_len < 12 or sp + signer_len > s_end:
+                raise RuntimeError("Некорректный signer в APK")
             signer_end = sp + signer_len
             sd_len = struct.unpack_from("<I", block, sp)[0]
             sdp = sp + 4
-            sp = signer_end
-            if sd_len < 8 or sdp + sd_len > signer_end:
-                all_ok = False
-                break
             sd_end = sdp + sd_len
+            if sd_len < 12 or sd_end > signer_end:
+                raise RuntimeError("Некорректный signed_data в APK")
             digests_len = struct.unpack_from("<I", block, sdp)[0]
             cp = sdp + 4 + digests_len
             if cp + 4 > sd_end:
-                all_ok = False
-                break
+                raise RuntimeError("Некорректный блок digests в APK")
             certs_len = struct.unpack_from("<I", block, cp)[0]
             cp += 4
-            c_end = min(sd_end, cp + certs_len)
-            if cp + 4 > c_end:
-                all_ok = False
-                break
+            c_end = cp + certs_len
+            if certs_len <= 4 or c_end > sd_end or cp + 4 > c_end:
+                raise RuntimeError("Отсутствуют сертификаты в APK")
             cert_len = struct.unpack_from("<I", block, cp)[0]
             cp += 4
             if cert_len <= 0 or cp + cert_len > c_end:
-                all_ok = False
-                break
-            got = hashlib.sha256(block[cp:cp + cert_len]).hexdigest()
-            if not secrets.compare_digest(got, expected_hex):
-                all_ok = False
-                break
+                raise RuntimeError("Некорректный cert[0] в APK")
+            cert0 = block[cp:cp + cert_len]
+            got = hashlib.sha256(cert0).hexdigest()
+            if not secrets.compare_digest(got, expected_hex.lower()):
+                raise RuntimeError("ОШИБКА БЕЗОПАСНОСТИ: сертификат подписи APK не совпадает с W-music!")
+            # Verify signer public_key bytes appear inside cert[0] DER
+            sig_pos = sd_end + 8 if pair_id == 0xF05368C0 else sd_end
+            if sig_pos + 4 > signer_end:
+                raise RuntimeError("Отсутствует блок signatures в APK")
+            sigs_len = struct.unpack_from("<I", block, sig_pos)[0]
+            pk_pos = sig_pos + 4 + sigs_len
+            if pk_pos + 4 > signer_end:
+                raise RuntimeError("Отсутствует public_key в APK")
+            pk_len = struct.unpack_from("<I", block, pk_pos)[0]
+            pk_pos += 4
+            if pk_len <= 0 or pk_pos + pk_len > signer_end:
+                raise RuntimeError("Некорректный public_key в APK")
+            pub_bytes = block[pk_pos:pk_pos + pk_len]
+            if pub_bytes not in cert0:
+                raise RuntimeError("Ключ подписанта APK не совпадает с cert[0]")
             signer_count += 1
-        if signer_count == 1 and all_ok:
-            matched = True
-        elif signer_count > 0 and not all_ok:
-            raise RuntimeError("ОШИБКА БЕЗОПАСНОСТИ: сертификат подписи APK не совпадает с W-music!")
-    if not matched:
-        raise RuntimeError("ОШИБКА БЕЗОПАСНОСТИ: сертификат подписи APK не совпадает с W-music!")
+            sp = signer_end
+        if signer_count != 1:
+            raise RuntimeError("Недопустимое число подписантов APK")
+    if v2_blocks != 1 or v3_blocks > 1:
+        raise RuntimeError(f"Недопустимая структура блоков подписи APK (v2={v2_blocks}, v3={v3_blocks})")
 
 
 def download_and_verify_apk(custom_url=None) -> bytes:
@@ -509,17 +535,25 @@ def main():
         apk_bytes = download_and_verify_apk(custom_apk)
         adb.push_stream(remote, io.BytesIO(apk_bytes), len(apk_bytes))
         print("[3/5] Установка W-music на часы...")
-        out = adb.shell(f"pm install -r '{remote}'")
-        if "Success" not in out:
-            print("  Применяю обход Huawei packageinstaller...")
-            try:
-                adb.shell("pm disable-user --user 0 com.android.packageinstaller")
-                out = adb.shell(f"pm install -r '{remote}'")
-            finally:
+        def _pm_install():
+            res = adb.shell(f"pm install -r '{remote}'")
+            if "Success" not in res:
+                print("  Применяю обход Huawei packageinstaller...")
                 try:
-                    adb.shell("pm enable com.android.packageinstaller")
-                except Exception:
-                    pass
+                    adb.shell("pm disable-user --user 0 com.android.packageinstaller")
+                    res = adb.shell(f"pm install -r '{remote}'")
+                finally:
+                    try:
+                        adb.shell("pm enable com.android.packageinstaller")
+                    except Exception:
+                        pass
+            return res
+
+        out = _pm_install()
+        if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in out:
+            print("  Обнаружена старая версия с другой подписью — переустанавливаю W-music...")
+            adb.shell(f"pm uninstall {PKG}")
+            out = _pm_install()
         adb.shell(f"rm -f '{remote}'")
         if "Success" not in out:
             raise RuntimeError(f"Ошибка установки: {out}")

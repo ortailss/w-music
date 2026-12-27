@@ -36,7 +36,7 @@
       "alternateName": ["W-music Watch", "Яндекс Музыка для Huawei Watch 3 / 4"],
       "applicationCategory": "MusicApplication",
       "operatingSystem": "HarmonyOS 2, HarmonyOS 3, HarmonyOS 4, Android 10+, Wear OS 2, Wear OS 3, Wear OS 4, Wear OS 5",
-      "softwareVersion": "1.3.1",
+      "softwareVersion": "1.3.2",
       "fileSize": "173KB",
       "inLanguage": ["ru", "en", "zh", "es", "de"],
       "url": "https://ortailss.github.io/w-music/",
@@ -121,8 +121,9 @@
     .nav-links{order:3;width:100%;margin-left:0;font-size:13px;gap:6px 12px}
     .badge{font-size:12px;padding:5px 11px;border-radius:14px}
   }
-  .hero{display:grid;grid-template-columns:1.2fr .8fr;gap:28px;align-items:center;margin-bottom:48px}
-  @media (max-width:780px){.hero{grid-template-columns:1fr}}
+  .hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:28px;align-items:center;margin-bottom:48px}
+  .hero > *,.grid > *,.card,.panel{min-width:0}
+  @media (max-width:780px){.hero{grid-template-columns:minmax(0,1fr)}}
   .badge{display:inline-flex;align-items:center;gap:8px;background:var(--accent-dim);color:var(--accent);border:1px solid #2ee58c44;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;margin-bottom:14px}
   h1{font-size:clamp(28px,5vw,44px);line-height:1.12;margin:0 0 14px;letter-spacing:-.02em}
   .lead{font-size:16px;color:var(--muted);margin:0 0 22px}
@@ -187,7 +188,7 @@
   .sw i{width:7px;height:7px;border-radius:50%;display:inline-block}
   .sw:hover{color:#fff;border-color:#445a78}
   .sw.active{color:#fff;border-color:var(--sw-c, var(--accent));background:var(--sw-bg, #14271e)}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-bottom:48px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin-bottom:48px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
   .card h3{margin:0 0 8px;font-size:17px} .card p{margin:0;color:var(--muted);font-size:14px}
   h2{font-size:25px;margin:0 0 16px;letter-spacing:-.01em}
@@ -199,7 +200,7 @@
   .tab.active{background:var(--accent-dim);color:var(--accent);border-color:#2ee58c66}
   .panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
   .panel.active{display:block}
-  pre{background:#06090e;border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:13px;color:#dffbe9;margin:10px 0 8px}
+  pre{background:#06090e;border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;max-width:100%;font-size:13px;color:#dffbe9;margin:10px 0 8px}
   .copy-btn{background:var(--accent-dim);color:var(--accent);border:1px solid #2ee58c55;border-radius:10px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer}
   table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:44px}
   th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}
@@ -375,7 +376,7 @@
       <ol class="steps">
         <li data-i="win_1">Ничего доустанавливать не нужно — работает в стандартном PowerShell Windows 10/11 (Win + X → Терминал / PowerShell):</li>
       </ol>
-      <pre id="cmd-win">irm https://ortailss.github.io/w-music/install.ps1 | iex</pre>
+      <pre id="cmd-win">[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v1.3.2/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'22855f61bce7ec6d12d7228419a0540066c98403d6eb82f5b8bdfa5ba4ffddf5'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))</pre>
       <button class="copy-btn" onclick="copyText('cmd-win',this)" data-i="copy">Скопировать команду</button>
       <p style="color:var(--muted);font-size:13px;margin-top:10px" data-i="win_2">Скрипт сам найдёт часы в Wi-Fi (Enter для повторного поиска), временно скачает официальный Google ADB, установит W-music, выдаст права на фон и удалит временные файлы.</p>
     </div>
@@ -384,7 +385,7 @@
       <ol class="steps">
         <li data-i="mac_1">Ничего доустанавливать не нужно — откройте стандартный Терминал (macOS / Linux) и вставьте:</li>
       </ol>
-      <pre id="cmd-mac">curl -fsSL https://ortailss.github.io/w-music/install.sh | sh</pre>
+      <pre id="cmd-mac">f=$(mktemp) &amp;&amp; curl -fsSL https://github.com/ortailss/w-music/releases/download/v1.3.2/install.sh -o "$f" &amp;&amp; [ "$( (sha256sum "$f" 2&gt;/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "38401b73ea94fc48f291105b27d5c33f57e6ad3078c1c684f7b9a580910df597" ] &amp;&amp; sh "$f" &lt; /dev/tty; rm -f "$f"</pre>
       <button class="copy-btn" onclick="copyText('cmd-mac',this)" data-i="copy">Скопировать команду</button>
       <p style="color:var(--muted);font-size:13px;margin-top:10px" data-i="mac_2">Подтвердите запрос отладки на экране часов («Всегда разрешать» → ОК). После установки выключите «Отладку по Wi-Fi» ради батареи.</p>
     </div>
@@ -399,14 +400,14 @@
         </li>
         <li data-i="ios_2">Выключите VPN, разрешите a-Shell «Локальную сеть» в Настройках iPhone и вставьте команду:</li>
       </ol>
-      <pre id="cmd-ios">python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"</pre>
+      <pre id="cmd-ios">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v1.3.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
       <button class="copy-btn" onclick="copyText('cmd-ios',this)" data-i="copy">Скопировать команду</button>
     </div>
 
     <div id="tab-android" class="panel">
       <ol class="steps">
         <li><span data-i="and_1">Через Termux (автоматически в 1 команду):</span> <a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener">Termux (F-Droid) ↗</a> → <code>pkg install python</code> →
-          <pre id="cmd-and">python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"</pre>
+          <pre id="cmd-and">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v1.3.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
           <button class="copy-btn" onclick="copyText('cmd-and',this)" data-i="copy">Скопировать команду</button>
         </li>
         <li style="margin-top:12px"><span data-i="and_2">Или вручную через Bugjaeger / WearPlay:</span>
@@ -506,7 +507,7 @@
 const I18N = {
   ru: {
     nav_sources:"Источники", nav_install:"Установка", nav_devices:"Часы", nav_sec:"Безопасность", nav_faq:"FAQ",
-    badge:"v1.3.1 • ~173 КБ • 5 языков • Без Google-сервисов",
+    badge:"v1.3.2 • ~173 КБ • 5 языков • Без Google-сервисов",
     sw_ym:"Яндекс Музыка", sw_loc:"Локально (MP3)",
     st_offline:"ОФЛАЙН", st_stream:"СТРИМ", st_local:"ЛОКАЛЬНО",
     m_all:"Повтор всех", m_shuf:"Вперемешку", m_one:"Повтор трека",
@@ -561,7 +562,7 @@ const I18N = {
   },
   en: {
     nav_sources:"Sources", nav_install:"Install", nav_devices:"Watches", nav_sec:"Security", nav_faq:"FAQ",
-    badge:"v1.3.1 • ~173 KB • 5 Languages • Zero GMS",
+    badge:"v1.3.2 • ~173 KB • 5 Languages • Zero GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repeat all", m_shuf:"Shuffle", m_one:"Repeat one",
@@ -616,7 +617,7 @@ const I18N = {
   },
   zh: {
     nav_sources:"音乐源", nav_install:"安装", nav_devices:"支持型号", nav_sec:"安全", nav_faq:"常见问题",
-    badge:"v1.3.1 • ~173 KB • 5 种语言 • 无需 GMS",
+    badge:"v1.3.2 • ~173 KB • 5 种语言 • 无需 GMS",
     sw_ym:"Yandex 音乐", sw_loc:"本地 MP3",
     st_offline:"离线", st_stream:"在线", st_local:"本地",
     m_all:"列表循环", m_shuf:"随机播放", m_one:"单曲循环",
@@ -670,7 +671,7 @@ const I18N = {
   },
   es: {
     nav_sources:"Fuentes", nav_install:"Instalar", nav_devices:"Relojes", nav_sec:"Seguridad", nav_faq:"FAQ",
-    badge:"v1.3.1 • ~173 KB • 5 idiomas • Sin GMS",
+    badge:"v1.3.2 • ~173 KB • 5 idiomas • Sin GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repetir todo", m_shuf:"Aleatorio", m_one:"Repetir una",
@@ -724,7 +725,7 @@ const I18N = {
   },
   de: {
     nav_sources:"Quellen", nav_install:"Installation", nav_devices:"Uhren", nav_sec:"Sicherheit", nav_faq:"FAQ",
-    badge:"v1.3.1 • ~173 KB • 5 Sprachen • Ohne GMS",
+    badge:"v1.3.2 • ~173 KB • 5 Sprachen • Ohne GMS",
     sw_ym:"Yandex Music", sw_loc:"Lokal (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOKAL",
     m_all:"Alle wiederholen", m_shuf:"Zufällig", m_one:"Titel wiederholen",
@@ -918,9 +919,29 @@ function showTab(id, btn){
   if(btn) btn.classList.add('active');
 }
 function copyText(id, btn){
-  navigator.clipboard.writeText(document.getElementById(id).textContent).then(()=>{
-    var prev=btn.textContent; btn.textContent='✓ OK!'; setTimeout(()=>btn.textContent=prev,1600);
-  });
+  var el = document.getElementById(id);
+  if (!el) return;
+  var txt = el.textContent;
+  var done = function(){
+    if (!btn.dataset.orig) btn.dataset.orig = btn.textContent;
+    clearTimeout(btn._copyTimer);
+    btn.textContent = '✓ OK!';
+    btn._copyTimer = setTimeout(function(){
+      btn.textContent = (I18N[curLang] && I18N[curLang].copy) || btn.dataset.orig || 'Copy';
+    }, 1600);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(function(){ fallbackCopy(txt, done); });
+  } else {
+    fallbackCopy(txt, done);
+  }
+}
+function fallbackCopy(txt, done){
+  var ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try { document.execCommand('copy'); done(); } catch(e){}
+  document.body.removeChild(ta);
 }
 (function(){
   var saved = null; try { saved = localStorage.getItem('wmusic_site_lang'); } catch(e){}

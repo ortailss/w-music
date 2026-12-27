@@ -22,7 +22,7 @@ Ultra-lightweight (**~173 KB APK**), GMS-free, offline-first music player purpos
 - **SoundCloud** — link your profile via QR, browse likes/tracks/playlists, stream & download offline.
 - **Local MP3 / M4A / AAC / WAV / OGG / FLAC** — built-in token-protected **5-language Wi-Fi transfer server** via QR code: drag-and-drop individual files or **entire music folders (automatically created as playlists on your watch)** from iPhone Safari, Android Chrome, or desktop browsers.
 
-## Key Features (v1.3.1)
+## Key Features (v1.3.2)
 - **5 Built-in Languages** with instant in-app switching: **English, Русский, 简体中文, Español, Deutsch** (+ Auto system locale).
 - **In-App Self-Updates** — check & install new versions straight from the watch via GitHub Releases with SHA-256 signing certificate verification (works on Huawei Watch 3/4 via local ADB and on Wear OS via PackageInstaller).
 - **True Watch UX** — circular perimeter progress arc, native left-to-right swipe-back, rotary crown volume & scrolling, unified vector icons, Shuffle & Repeat.
@@ -30,17 +30,17 @@ Ultra-lightweight (**~173 KB APK**), GMS-free, offline-first music player purpos
 
 ## 1-Line Installation (Zero Pre-Installed Tools)
 
-- **Windows (PowerShell):**
+- **Windows (PowerShell 5.1 / 7+, SHA-256 verified):**
   ```powershell
-  irm https://ortailss.github.io/w-music/install.ps1 | iex
+  [Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v1.3.2/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'22855f61bce7ec6d12d7228419a0540066c98403d6eb82f5b8bdfa5ba4ffddf5'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))
   ```
-- **macOS / Linux (Terminal):**
+- **macOS / Linux (Terminal, SHA-256 verified):**
   ```sh
-  curl -fsSL https://ortailss.github.io/w-music/install.sh | sh
+  f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v1.3.2/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "38401b73ea94fc48f291105b27d5c33f57e6ad3078c1c684f7b9a580910df597" ] && sh "$f" < /dev/tty; rm -f "$f"
   ```
-- **iPhone (`a-Shell` / `a-Shell mini`):**
+- **iPhone (`a-Shell` / `a-Shell mini`, SHA-256 verified):**
   ```sh
-  python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"
+  python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v1.3.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"
   ```
 
 > **Wear OS 4 / 5 note** (Galaxy Watch 5/6/7/8, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2, TicWatch Pro 5): `W-music.apk` works fully, but Wear OS 4/5 requires a 6-digit wireless pairing code (`adb pair`) instead of classic port `5555`. Install `W-music.apk` via **Wear Installer 2**, **Bugjaeger**, **WearPlay**, or `adb pair` + `adb install` on PC.
