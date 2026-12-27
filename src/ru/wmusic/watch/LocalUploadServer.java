@@ -485,17 +485,27 @@ public final class LocalUploadServer {
         String tab = (activeTab == null || activeTab.isEmpty()) ? "upload" : activeTab;
         boolean showSub = "subsonic".equals(tab);
         boolean showSc = "soundcloud".equals(tab);
-        String upOrder = (!showSub && !showSc) ? "order:0" : "order:3";
-        String subOrder = showSub ? "order:0;border-color:#2ee58c" : "order:1";
-        String scOrder = showSc ? "order:0;border-color:#2ee58c" : "order:2";
+        boolean showUp = !showSub && !showSc;
+        String upCls = showUp ? "card active" : "card sec";
+        String subCls = showSub ? "card active" : "card sec";
+        String scCls = showSc ? "card active" : "card sec";
+        String upOrder = showUp ? "order:0" : "order:4";
+        String subOrder = showSub ? "order:0" : "order:2";
+        String scOrder = showSc ? "order:0" : (showSub ? "order:2" : "order:4");
         return "<!doctype html><html><head><meta charset='utf-8'/>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'/>"
                 + "<title>W-music • Watch Companion</title>"
                 + "<style>"
-                + "body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:#070a0f;color:#f0f5fa;padding:18px;max-width:560px;margin:0 auto}"
+                + "body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:#070a0f;color:#f0f5fa;padding:20px 16px 40px;max-width:560px;margin:0 auto}"
                 + ".stack{display:flex;flex-direction:column}"
-                + "h1{font-size:21px;margin:0 0 12px;color:#2ee58c}h2{font-size:16px;margin:0 0 8px}p{color:#96a8bf;margin:0 0 12px;font-size:13px}"
-                + ".card{background:#111824;border:1px solid #1f2a3a;border-radius:16px;padding:16px;margin-bottom:14px}"
+                + "h1{font-size:21px;margin:0 0 16px;color:#2ee58c}h2{font-size:16px;margin:0 0 8px}p{color:#96a8bf;margin:0 0 12px;font-size:13px}"
+                + ".card{background:#111824;border:1px solid #1f2a3a;border-radius:18px;padding:18px;margin-bottom:0}"
+                + ".card.active{border:1.5px solid #2ee58c;box-shadow:0 0 0 1px #2ee58c2a,0 14px 36px rgba(0,0,0,.48)}"
+                + ".card.sec{background:#0c111b;border-color:#202c3e}"
+                + ".sep{display:flex;align-items:center;gap:12px;margin:30px 0 24px;color:#7e93ad;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}"
+                + ".sep:before,.sep:after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,#2a3a50,transparent)}"
+                + ".sep-sm{display:flex;align-items:center;margin:22px 0}"
+                + ".sep-sm:before{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,#223044,transparent)}"
                 + ".drop{border:2px dashed #2ee58c66;border-radius:14px;padding:22px 12px;text-align:center;background:#0c111a;cursor:pointer}"
                 + ".drop.over{background:#102b1f;border-color:#2ee58c}"
                 + "input[type=text],input[type=password],input[type=url]{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #28364a;background:#070a0f;color:#fff;margin-bottom:8px;font-size:14px}"
@@ -513,7 +523,7 @@ public final class LocalUploadServer {
                 + ".del{background:#5c1e26;color:#ff9aa2;border:none;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px}"
                 + "</style></head><body>"
                 + "<h1>W-music • Wi-Fi Companion</h1><div class='stack'>"
-                + "<div class='card' style='" + upOrder + "'><h2>🎵 Upload Music &amp; Folders (Playlists)</h2>"
+                + "<div class='" + upCls + "' style='" + upOrder + "'><h2>🎵 Upload Music &amp; Folders (Playlists)</h2>"
                 + "<p>Drop a whole music folder (PC) or type a playlist name &amp; pick files (iPhone / Android / PC):</p>"
                 + "<input type='text' id='plName' placeholder='Playlist / folder name (optional — leave empty for default)'/>"
                 + "<div id='plChips' class='chips'></div>"
@@ -526,13 +536,15 @@ public final class LocalUploadServer {
                 + "</div></div>"
                 + "<div id='status' class='st'></div><div class='bar' id='bar'><div id='fill'></div></div>"
                 + "<div id='free' class='meta' style='margin-bottom:6px'></div><div id='list'></div></div>"
-                + "<div class='card' style='" + subOrder + "'><h2>🌐 Connect Navidrome / Subsonic</h2>"
+                + "<div class='sep' style='order:1'><span>Other tools / Другие разделы</span></div>"
+                + "<div class='sep-sm' style='order:3'></div>"
+                + "<div class='" + subCls + "' style='" + subOrder + "'><h2>🌐 Connect Navidrome / Subsonic</h2>"
                 + "<p>Enter your OpenSubsonic / Navidrome / Airsonic server URL and credentials:</p>"
                 + "<input type='url' id='subUrl' placeholder='https://music.example.com'/>"
                 + "<input type='text' id='subUser' placeholder='Username'/>"
                 + "<input type='password' id='subPass' placeholder='Password'/>"
                 + "<button class='btn' onclick='saveSubsonic()'>Connect Navidrome</button><div id='subSt' class='st'></div></div>"
-                + "<div class='card' style='" + scOrder + "'><h2>☁️ Connect SoundCloud</h2>"
+                + "<div class='" + scCls + "' style='" + scOrder + "'><h2>☁️ Connect SoundCloud</h2>"
                 + "<p>Paste your SoundCloud profile link or username (e.g. soundcloud.com/yourname):</p>"
                 + "<input type='text' id='scProf' placeholder='https://soundcloud.com/username'/>"
                 + "<button class='btn' onclick='saveSC()'>Connect SoundCloud</button><div id='scSt' class='st'></div></div>"
