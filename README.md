@@ -20,9 +20,9 @@ Ultra-lightweight (**~169 KB APK**), GMS-free, offline-first music player purpos
 - **Yandex Music** — 1-tap QR login via Yandex Passport (opens Yandex Go / Yandex Music on phone), playlists, likes/dislikes, infinite **My Wave** with mood presets & finger-drag **Offline Wave** count picker (5–100 tracks).
 - **Navidrome / Subsonic / OpenSubsonic** — connect any self-hosted server via phone/PC QR form (salted MD5 auth, zero DRM), playlists, Starred, Random Mix & full offline downloads.
 - **SoundCloud** — link your profile via QR, browse likes/tracks/playlists, stream & download offline.
-- **Local MP3 / M4A / AAC / WAV / OGG / FLAC** — built-in token-protected Wi-Fi transfer server via QR code (works from iPhone Safari, Android Chrome, Windows/macOS/Linux browsers — no companion app needed).
+- **Local MP3 / M4A / AAC / WAV / OGG / FLAC** — built-in token-protected **5-language Wi-Fi transfer server** via QR code: drag-and-drop individual files or **entire music folders (automatically created as playlists on your watch)** from iPhone Safari, Android Chrome, or desktop browsers.
 
-## Key Features (v1.2.5)
+## Key Features (v1.3.0)
 - **5 Built-in Languages** with instant in-app switching: **English, Русский, 简体中文, Español, Deutsch** (+ Auto system locale).
 - **In-App Self-Updates** — check & install new versions straight from the watch via GitHub Releases with SHA-256 signing certificate verification (works on Huawei Watch 3/4 via local ADB and on Wear OS via PackageInstaller).
 - **True Watch UX** — circular perimeter progress arc, native left-to-right swipe-back, rotary crown volume & scrolling, unified vector icons, Shuffle & Repeat.
