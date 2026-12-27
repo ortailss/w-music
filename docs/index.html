@@ -24,14 +24,22 @@
   }
   a{color:var(--blue);text-decoration:none} a:hover{text-decoration:underline}
   .wrap{max-width:1020px;margin:0 auto;padding:24px 18px 72px}
-  .nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:36px;flex-wrap:wrap}
-  .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:19px;color:var(--text)}
-  .brand:hover{text-decoration:none} .brand img{width:40px;height:40px;border-radius:50%}
-  .nav-right{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .nav-links{display:flex;gap:16px;font-size:14px} .nav-links a{color:var(--muted)} .nav-links a:hover{color:var(--text);text-decoration:none}
-  .lang-bar{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px}
-  .lang-btn{background:transparent;color:var(--muted);border:none;border-radius:7px;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer}
+  .nav{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;margin-bottom:32px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:var(--text);white-space:nowrap}
+  .brand:hover{text-decoration:none} .brand img{width:36px;height:36px;border-radius:50%}
+  .nav-links{display:flex;gap:8px 14px;font-size:14px;flex-wrap:wrap;align-items:center;margin-left:auto}
+  .nav-links a{color:var(--muted);white-space:nowrap} .nav-links a:hover{color:var(--text);text-decoration:none}
+  .lang-bar{display:flex;gap:3px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px;flex-shrink:0}
+  .lang-btn{background:transparent;color:var(--muted);border:none;border-radius:7px;padding:4px 7px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
   .lang-btn.active{background:var(--accent-dim);color:var(--accent)}
+  @media (max-width:780px){
+    .nav{margin-bottom:24px;gap:10px 8px}
+    .brand{order:1;font-size:17px} .brand img{width:32px;height:32px}
+    .lang-bar{order:2;gap:2px}
+    .lang-btn{padding:4px 6px;font-size:11px}
+    .nav-links{order:3;width:100%;margin-left:0;font-size:13px;gap:6px 12px}
+    .badge{font-size:12px;padding:5px 11px;border-radius:14px}
+  }
   .hero{display:grid;grid-template-columns:1.2fr .8fr;gap:28px;align-items:center;margin-bottom:48px}
   @media (max-width:780px){.hero{grid-template-columns:1fr}}
   .badge{display:inline-flex;align-items:center;gap:8px;background:var(--accent-dim);color:var(--accent);border:1px solid #2ee58c44;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;margin-bottom:14px}
@@ -122,21 +130,19 @@
 <div class="wrap">
   <nav class="nav">
     <a class="brand" href="#"><img src="icon.png" alt="W-music"/> W-music</a>
-    <div class="nav-right">
-      <div class="nav-links">
-        <a href="#sources" data-i="nav_sources">Источники</a>
-        <a href="#install" data-i="nav_install">Установка</a>
-        <a href="#devices" data-i="nav_devices">Часы</a>
-        <a href="#security" data-i="nav_sec">Безопасность</a>
-        <a href="https://github.com/ortailss/w-music/issues" target="_blank" rel="noopener">GitHub / Issues ↗</a>
-      </div>
-      <div class="lang-bar">
-        <button class="lang-btn" data-lang="ru" onclick="setLang('ru')">RU</button>
-        <button class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
-        <button class="lang-btn" data-lang="zh" onclick="setLang('zh')">中文</button>
-        <button class="lang-btn" data-lang="es" onclick="setLang('es')">ES</button>
-        <button class="lang-btn" data-lang="de" onclick="setLang('de')">DE</button>
-      </div>
+    <div class="nav-links">
+      <a href="#sources" data-i="nav_sources">Источники</a>
+      <a href="#install" data-i="nav_install">Установка</a>
+      <a href="#devices" data-i="nav_devices">Часы</a>
+      <a href="#security" data-i="nav_sec">Безопасность</a>
+      <a href="https://github.com/ortailss/w-music/issues" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+    <div class="lang-bar">
+      <button class="lang-btn" data-lang="ru" onclick="setLang('ru')">RU</button>
+      <button class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
+      <button class="lang-btn" data-lang="zh" onclick="setLang('zh')">中文</button>
+      <button class="lang-btn" data-lang="es" onclick="setLang('es')">ES</button>
+      <button class="lang-btn" data-lang="de" onclick="setLang('de')">DE</button>
     </div>
   </nav>
 
