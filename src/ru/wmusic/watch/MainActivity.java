@@ -195,7 +195,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             ui.removeCallbacks(playerTicker);
             ui.post(playerTicker);
         }
-        DiagLog.scheduleAutoUpload(false);
     }
 
     @Override
@@ -1512,41 +1511,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             refreshMemNote.run();
         }));
 
-        // Optional diagnostics (OFF by default in v1.0 for privacy & battery)
-        boolean autoUp = DiagLog.isAutoUploadEnabled();
-        final LinearLayout upPill = (LinearLayout) makePill("📡 Автовыгрузка логов: " + (autoUp ? "ВКЛ" : "ВЫКЛ"),
-                "Выкл по умолчанию (приватность)", C_CARD, autoUp ? C_YELLOW : C_MUTED, null);
-        final TextView upTitleTv = (TextView) upPill.getChildAt(0);
-        upPill.setOnClickListener(v -> {
-            boolean next = !DiagLog.isAutoUploadEnabled();
-            DiagLog.setAutoUploadEnabled(next);
-            upTitleTv.setText("📡 Автовыгрузка логов: " + (next ? "ВКЛ" : "ВЫКЛ"));
-            upTitleTv.setTextColor(next ? C_YELLOW : C_MUTED);
-        });
-        col.addView(upPill);
-
-        boolean hbOn = player != null && player.isDiagHeartbeatEnabled();
-        final LinearLayout hbPill = (LinearLayout) makePill("🩺 Heartbeat-логи: " + (hbOn ? "ВКЛ" : "ВЫКЛ"),
-                hbOn ? "Пишет лог каждые 2 мин" : "Отключено ради батареи",
-                C_CARD, hbOn ? C_YELLOW : C_MUTED, null);
-        final TextView hbTitleTv = (TextView) hbPill.getChildAt(0);
-        final TextView hbSubTv = (TextView) hbPill.getChildAt(1);
-        hbPill.setOnClickListener(v -> {
-            if (player != null) {
-                boolean next = !player.isDiagHeartbeatEnabled();
-                player.setDiagHeartbeatEnabled(next);
-                hbTitleTv.setText("🩺 Heartbeat-логи: " + (next ? "ВКЛ" : "ВЫКЛ"));
-                hbTitleTv.setTextColor(next ? C_YELLOW : C_MUTED);
-                hbSubTv.setText(next ? "Пишет лог каждые 2 мин" : "Отключено ради батареи");
-            }
-        });
-        col.addView(hbPill);
-
-        col.addView(makeSmallBtn("📤 Отправить логи (dev)", C_CARD, v -> {
-            toast("Отправка логов...");
-            DiagLog.uploadNow((ok, detail) -> ui.post(() -> toast(ok ? "Отправлено: " + detail : "Ошибка: " + detail)));
-        }));
-
         if (auth.isLoggedIn()) {
             col.addView(makeSmallBtn("🚪 Выйти (" + auth.getLogin() + ")", C_DANGER, v -> {
                 auth.logout();
@@ -1563,7 +1527,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.2.6"));
+        col.addView(makeMutedNote("W-music v1.2.7"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
