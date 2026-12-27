@@ -387,6 +387,10 @@ public final class UpdateManager {
         }
     }
 
+    public static boolean isValidReleaseTag(String tag) {
+        return tag != null && SAFE_TAG_RE.matcher(tag).matches();
+    }
+
     private static int compareVersions(String a, String b) {
         String[] pa = a.split("[^0-9]+");
         String[] pb = b.split("[^0-9]+");

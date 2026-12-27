@@ -169,8 +169,7 @@ public final class SoundCloudApi {
         }
         URL tUrl = new URL(transcodingUrl);
         if (!"https".equalsIgnoreCase(tUrl.getProtocol())
-                || tUrl.getHost() == null
-                || !tUrl.getHost().toLowerCase(java.util.Locale.US).endsWith("soundcloud.com")) {
+                || !isTrustedSoundCloudHost(tUrl.getHost())) {
             throw new SecurityException("Untrusted SoundCloud transcoding URL");
         }
         String sep = transcodingUrl.contains("?") ? "&" : "?";
@@ -339,6 +338,12 @@ public final class SoundCloudApi {
         c.disconnect();
         if (code < 200 || code >= 300) throw new Exception("SC HTTP " + code);
         return baos.toString("UTF-8");
+    }
+
+    public static boolean isTrustedSoundCloudHost(String host) {
+        if (host == null) return false;
+        String h = host.trim().toLowerCase(java.util.Locale.US);
+        return "soundcloud.com".equals(h) || h.endsWith(".soundcloud.com");
     }
 
     private static String enc(String s) throws Exception {

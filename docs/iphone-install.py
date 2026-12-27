@@ -164,8 +164,10 @@ def parse_target(raw: str):
         port = int(pstr.strip())
     else:
         host, port = addr, 5555
+    if not (1 <= port <= 65535):
+        raise ValueError("Некорректный порт ADB (1..65535)")
     ip = ipaddress.IPv4Address(host.strip())
-    if not ip.is_private:
+    if (not ip.is_private) or ip.is_unspecified or ip.is_loopback or ip.is_multicast or ip.is_reserved:
         raise ValueError("Разрешены только локальные IP (192.168.x.x / 10.x.x.x / 172.16-31.x.x)")
     return str(ip), port
 

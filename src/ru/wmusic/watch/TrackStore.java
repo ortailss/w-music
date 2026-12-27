@@ -289,6 +289,8 @@ public final class TrackStore {
         while (s.startsWith("/")) s = s.substring(1);
         int slash = s.indexOf('/');
         if (slash >= 0) s = s.substring(0, slash);
+        s = s.trim();
+        if (s.equals(".") || s.equals("..")) return "";
         s = s.replace("..", "_");
         s = s.replaceAll("[\\p{Cntrl}/\\\\:*?\"<>|]", "_").trim();
         while (s.startsWith(".")) s = s.substring(1).trim();
@@ -391,6 +393,13 @@ public final class TrackStore {
         if (absPath == null || absPath.isEmpty()) return false;
         try {
             File f = new File(absPath);
+            String fCanon = f.getCanonicalPath();
+            String localCanon = localDir.getCanonicalPath() + File.separator;
+            File extMusic = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "W-music");
+            String extCanon = extMusic.getCanonicalPath() + File.separator;
+            if (!fCanon.startsWith(localCanon) && !fCanon.startsWith(extCanon)) {
+                return false;
+            }
             boolean ok = f.isFile() && f.delete();
             if (ok) cleanupIfEmptyLocalSubdir(f.getParentFile());
             return ok;

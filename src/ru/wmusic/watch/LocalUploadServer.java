@@ -194,9 +194,11 @@ public final class LocalUploadServer {
                 parseQuery(fullPath.substring(qIdx + 1), query);
             }
 
-            // Defense against DNS rebinding: Host header must match watch IP:port (or loopback)
+            // Defense against DNS rebinding: Host header required for HTTP/1.1 and must match watch IP:port
+            String httpVer = parts.length >= 3 ? parts[2].toUpperCase(Locale.US) : "";
             String hostHdr = headers.get("host");
-            if (hostHdr != null && !isAllowedHostHeader(hostHdr)) {
+            if ((hostHdr == null && "HTTP/1.1".equals(httpVer))
+                    || (hostHdr != null && !isAllowedHostHeader(hostHdr))) {
                 sendText(out, 403, "Forbidden", "text/plain; charset=utf-8", "Forbidden Host");
                 return;
             }
