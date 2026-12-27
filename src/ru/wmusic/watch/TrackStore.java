@@ -29,8 +29,21 @@ import java.util.Map;
 public final class TrackStore {
     public static final String BUILTIN_TEST_ID = "builtin_bg_test_wav";
     public static final String GROUP_LOCAL = "Своя музыка";
+    public static final String LOCAL_FOLDER_PREFIX = "📁 ";
     public static final String GROUP_WAVE_OFFLINE = "Волна в дорогу";
     public static final long MAX_LOCAL_UPLOAD_BYTES = 50L * 1024 * 1024;
+
+    public static final class LocalFileEntry {
+        public final String playlist; // empty string = root local_music ("Своя музыка")
+        public final String name;
+        public final File file;
+
+        LocalFileEntry(String playlist, String name, File file) {
+            this.playlist = playlist == null ? "" : playlist;
+            this.name = name;
+            this.file = file;
+        }
+    }
 
     private static volatile TrackStore instance;
 
@@ -161,11 +174,15 @@ public final class TrackStore {
     public synchronized int deleteOfflineGroup(String groupTitle) {
         int count = 0;
         if (GROUP_LOCAL.equals(groupTitle)) {
-            for (File f : getLocalAudioFiles()) {
-                if (f.delete()) count++;
+            for (LocalFileEntry e : getLocalFileEntries()) {
+                if (e.playlist.isEmpty() && e.file.delete()) count++;
             }
             DiagLog.i("STORE", "deleteLocalGroup deleted=" + count);
             return count;
+        }
+        if (groupTitle != null && groupTitle.startsWith(LOCAL_FOLDER_PREFIX)) {
+            String plName = groupTitle.substring(LOCAL_FOLDER_PREFIX.length());
+            return deleteLocalPlaylist(plName);
         }
         for (Track t : new ArrayList<>(index.values())) {
             if (BUILTIN_TEST_ID.equals(t.id)) continue;
@@ -203,14 +220,24 @@ public final class TrackStore {
         }
 
         List<OfflineGroup> out = new ArrayList<>();
-        // Local uploaded files group
-        List<Track> localTracks = getLocalTracks();
-        if (!localTracks.isEmpty()) {
-            long sz = 0L;
-            for (Track lt : localTracks) {
-                if (lt.localPath != null) sz += new File(lt.localPath).length();
+        // Local uploaded folders (each folder is its own playlist) + root "Своя музыка"
+        Map<String, List<Track>> localGrouped = new LinkedHashMap<>();
+        Map<String, Long> localSizes = new LinkedHashMap<>();
+        for (Track lt : getLocalTracks()) {
+            String g = (lt.playlistTitle == null || lt.playlistTitle.isEmpty()) ? GROUP_LOCAL : lt.playlistTitle;
+            List<Track> list = localGrouped.get(g);
+            if (list == null) {
+                list = new ArrayList<>();
+                localGrouped.put(g, list);
+                localSizes.put(g, 0L);
             }
-            out.add(new OfflineGroup(GROUP_LOCAL, localTracks, sz, true));
+            list.add(lt);
+            if (lt.localPath != null) {
+                localSizes.put(g, localSizes.get(g) + new File(lt.localPath).length());
+            }
+        }
+        for (Map.Entry<String, List<Track>> e : localGrouped.entrySet()) {
+            out.add(new OfflineGroup(e.getKey(), e.getValue(), localSizes.get(e.getKey()), true));
         }
         for (Map.Entry<String, List<Track>> e : grouped.entrySet()) {
             out.add(new OfflineGroup(e.getKey(), e.getValue(), sizes.get(e.getKey()), false));
@@ -255,7 +282,25 @@ public final class TrackStore {
         return base;
     }
 
+    public static String sanitizeFolderName(String raw) {
+        if (raw == null) return "";
+        String s = raw.replace('\\', '/').trim();
+        // Take only the top folder segment (1-level playlist folders only)
+        while (s.startsWith("/")) s = s.substring(1);
+        int slash = s.indexOf('/');
+        if (slash >= 0) s = s.substring(0, slash);
+        s = s.replace("..", "_");
+        s = s.replaceAll("[\\p{Cntrl}/\\\\:*?\"<>|]", "_").trim();
+        while (s.startsWith(".")) s = s.substring(1).trim();
+        if (s.length() > 64) s = s.substring(0, 64).trim();
+        return s;
+    }
+
     public synchronized File saveLocalUploadedFile(String rawFilename, InputStream in, long expectedLen) throws Exception {
+        return saveLocalUploadedFile("", rawFilename, in, expectedLen);
+    }
+
+    public synchronized File saveLocalUploadedFile(String rawPlaylist, String rawFilename, InputStream in, long expectedLen) throws Exception {
         String safe = sanitizeFilename(rawFilename);
         if (!isAllowedAudioFilename(safe)) {
             throw new IllegalArgumentException("Поддерживаются только MP3, M4A, AAC, WAV, OGG, FLAC");
@@ -267,13 +312,26 @@ public final class TrackStore {
         if (free < Math.max(20L * 1024 * 1024, expectedLen + 10L * 1024 * 1024)) {
             throw new IllegalStateException("Недостаточно памяти на часах");
         }
-        File dest = new File(localDir, safe);
-        // Verify canonical containment inside localDir
-        String dirCanon = localDir.getCanonicalPath() + File.separator;
+        String safePl = sanitizeFolderName(rawPlaylist);
+        String rootCanon = localDir.getCanonicalPath() + File.separator;
+        File targetDir = localDir;
+        if (!safePl.isEmpty()) {
+            targetDir = new File(localDir, safePl);
+            String subCanon = targetDir.getCanonicalPath();
+            if (!subCanon.startsWith(rootCanon)) {
+                throw new SecurityException("Invalid playlist folder");
+            }
+            if (!targetDir.exists() && !targetDir.mkdirs()) {
+                throw new IllegalStateException("Не удалось создать папку плейлиста");
+            }
+        }
+        File dest = new File(targetDir, safe);
+        // Verify canonical containment inside targetDir (and localDir)
+        String dirCanon = targetDir.getCanonicalPath() + File.separator;
         if (!dest.getCanonicalPath().startsWith(dirCanon)) {
             throw new SecurityException("Invalid destination path");
         }
-        File tmp = new File(localDir, ".upload_" + System.nanoTime() + ".tmp");
+        File tmp = new File(targetDir, ".upload_" + System.nanoTime() + ".tmp");
         long written = 0L;
         try (FileOutputStream fos = new FileOutputStream(tmp)) {
             byte[] buf = new byte[32768];
@@ -298,28 +356,135 @@ public final class TrackStore {
             tmp.delete();
             throw new IllegalStateException("Не удалось сохранить файл");
         }
-        DiagLog.i("LOCAL", "uploaded file=" + safe + " bytes=" + written);
+        DiagLog.i("LOCAL", "uploaded pl=" + safePl + " file=" + safe + " bytes=" + written);
         return dest;
     }
 
-    public synchronized boolean deleteLocalFileByName(String rawName) {
+    public synchronized boolean deleteLocalFile(String rawPlaylist, String rawName) {
         try {
+            String safePl = sanitizeFolderName(rawPlaylist);
             String safe = sanitizeFilename(rawName);
-            File target = new File(localDir, safe);
-            String dirCanon = localDir.getCanonicalPath() + File.separator;
+            String rootCanon = localDir.getCanonicalPath() + File.separator;
+            File targetDir = safePl.isEmpty() ? localDir : new File(localDir, safePl);
+            if (!safePl.isEmpty() && !targetDir.getCanonicalPath().startsWith(rootCanon)) return false;
+            File target = new File(targetDir, safe);
+            String dirCanon = targetDir.getCanonicalPath() + File.separator;
             if (!target.getCanonicalPath().startsWith(dirCanon)) return false;
-            return target.isFile() && target.delete();
+            boolean ok = target.isFile() && target.delete();
+            if (ok && !safePl.isEmpty()) cleanupIfEmptyLocalSubdir(targetDir);
+            return ok;
         } catch (Throwable t) {
             return false;
         }
     }
 
+    public synchronized boolean deleteLocalFileByName(String rawRelName) {
+        if (rawRelName == null || rawRelName.isEmpty()) return false;
+        int slash = rawRelName.indexOf('/');
+        if (slash > 0) {
+            return deleteLocalFile(rawRelName.substring(0, slash), rawRelName.substring(slash + 1));
+        }
+        return deleteLocalFile("", rawRelName);
+    }
+
+    public synchronized boolean deleteLocalFileByPath(String absPath) {
+        if (absPath == null || absPath.isEmpty()) return false;
+        try {
+            File f = new File(absPath);
+            boolean ok = f.isFile() && f.delete();
+            if (ok) cleanupIfEmptyLocalSubdir(f.getParentFile());
+            return ok;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public synchronized int deleteLocalPlaylist(String rawPlaylist) {
+        int count = 0;
+        try {
+            String safePl = sanitizeFolderName(rawPlaylist);
+            if (safePl.isEmpty()) return 0;
+            File dir = new File(localDir, safePl);
+            String rootCanon = localDir.getCanonicalPath() + File.separator;
+            if (!dir.getCanonicalPath().startsWith(rootCanon) || !dir.isDirectory()) return 0;
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (f.isFile() && f.delete()) count++;
+                }
+            }
+            dir.delete();
+            DiagLog.i("LOCAL", "deleteLocalPlaylist pl=" + safePl + " deleted=" + count);
+        } catch (Throwable ignored) {}
+        return count;
+    }
+
+    private void cleanupIfEmptyLocalSubdir(File dir) {
+        try {
+            if (dir == null || !dir.isDirectory()) return;
+            String rootCanon = localDir.getCanonicalPath() + File.separator;
+            if (!dir.getCanonicalPath().startsWith(rootCanon)) return;
+            File[] rem = dir.listFiles();
+            if (rem == null || rem.length == 0) dir.delete();
+        } catch (Throwable ignored) {}
+    }
+
+    public synchronized List<String> getLocalPlaylists() {
+        List<String> out = new ArrayList<>();
+        File[] children = localDir.listFiles();
+        if (children != null) {
+            Arrays.sort(children, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+            for (File d : children) {
+                if (d.isDirectory() && !d.getName().startsWith(".")) {
+                    File[] files = d.listFiles();
+                    boolean hasAudio = false;
+                    if (files != null) {
+                        for (File f : files) {
+                            if (f.isFile() && !f.getName().startsWith(".") && isAllowedAudioFilename(f.getName())) {
+                                hasAudio = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (hasAudio) out.add(d.getName());
+                }
+            }
+        }
+        return out;
+    }
+
+    public synchronized List<LocalFileEntry> getLocalFileEntries() {
+        List<LocalFileEntry> out = new ArrayList<>();
+        // 1) Playlist subfolders first (sorted by folder name, tracks sorted alphabetically inside each folder)
+        File[] children = localDir.listFiles();
+        if (children != null) {
+            Arrays.sort(children, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+            for (File d : children) {
+                if (d.isDirectory() && !d.getName().startsWith(".")) {
+                    List<File> subFiles = new ArrayList<>();
+                    collectAudioFiles(d, subFiles);
+                    subFiles.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                    for (File f : subFiles) {
+                        out.add(new LocalFileEntry(d.getName(), f.getName(), f));
+                    }
+                }
+            }
+        }
+        // 2) Root local_music + external W-music files (newest first)
+        List<File> rootFiles = new ArrayList<>();
+        collectAudioFiles(localDir, rootFiles);
+        File extMusic = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "W-music");
+        collectAudioFiles(extMusic, rootFiles);
+        rootFiles.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        for (File f : rootFiles) {
+            out.add(new LocalFileEntry("", f.getName(), f));
+        }
+        return out;
+    }
+
     public synchronized List<File> getLocalAudioFiles() {
         List<File> out = new ArrayList<>();
-        collectAudioFiles(localDir, out);
-        File extMusic = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "W-music");
-        collectAudioFiles(extMusic, out);
-        out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        for (LocalFileEntry e : getLocalFileEntries()) out.add(e.file);
         return out;
     }
 
@@ -336,12 +501,16 @@ public final class TrackStore {
 
     public synchronized List<Track> getLocalTracks() {
         List<Track> list = new ArrayList<>();
-        for (File f : getLocalAudioFiles()) {
-            String name = f.getName();
+        for (LocalFileEntry e : getLocalFileEntries()) {
+            String name = e.name;
             int dot = name.lastIndexOf('.');
             String title = dot > 0 ? name.substring(0, dot) : name;
-            list.add(new Track("local:" + name, title, "Локальный файл", 0L,
-                    Track.SOURCE_LOCAL, f.getAbsolutePath(), GROUP_LOCAL));
+            boolean inFolder = !e.playlist.isEmpty();
+            String id = inFolder ? ("local:" + e.playlist + "/" + name) : ("local:" + name);
+            String artist = inFolder ? e.playlist : "Локальный файл";
+            String group = inFolder ? (LOCAL_FOLDER_PREFIX + e.playlist) : GROUP_LOCAL;
+            list.add(new Track(id, title, artist, 0L,
+                    Track.SOURCE_LOCAL, e.file.getAbsolutePath(), group));
         }
         return list;
     }

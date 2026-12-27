@@ -221,14 +221,18 @@ public final class LocalUploadServer {
                 sendText(out, 200, "OK", "text/html; charset=utf-8", buildWebUiHtml(sessionToken, activeTab));
             } else if ("GET".equals(method) && "/api/list".equals(path)) {
                 JSONArray arr = new JSONArray();
-                for (File f : store.getLocalAudioFiles()) {
+                for (TrackStore.LocalFileEntry e : store.getLocalFileEntries()) {
                     JSONObject o = new JSONObject();
-                    o.put("name", f.getName());
-                    o.put("bytes", f.length());
+                    o.put("name", e.name);
+                    o.put("playlist", e.playlist);
+                    o.put("bytes", e.file.length());
                     arr.put(o);
                 }
+                JSONArray pls = new JSONArray();
+                for (String p : store.getLocalPlaylists()) pls.put(p);
                 JSONObject res = new JSONObject();
                 res.put("files", arr);
+                res.put("playlists", pls);
                 res.put("freeMb", store.getFreeSpaceBytes() / (1024 * 1024));
                 sendText(out, 200, "OK", "application/json; charset=utf-8", res.toString());
             } else if ("POST".equals(method) && "/api/upload".equals(path)) {
@@ -239,19 +243,32 @@ public final class LocalUploadServer {
                 }
                 String rawName = query.get("name");
                 if (rawName == null || rawName.isEmpty()) rawName = "track.mp3";
+                String rawPl = query.get("playlist");
                 try {
-                    File saved = store.saveLocalUploadedFile(rawName, new BoundedInputStream(in, len), len);
-                    if (listener != null) listener.onFilesChanged("Загружен: " + saved.getName());
+                    File saved = store.saveLocalUploadedFile(rawPl, rawName, new BoundedInputStream(in, len), len);
+                    String label = (rawPl != null && !rawPl.trim().isEmpty())
+                            ? (TrackStore.sanitizeFolderName(rawPl) + "/" + saved.getName())
+                            : saved.getName();
+                    if (listener != null) listener.onFilesChanged("Загружен: " + label);
                     sendText(out, 200, "OK", "application/json; charset=utf-8", "{\"ok\":true}");
                 } catch (Throwable t) {
                     sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
                 }
             } else if ("POST".equals(method) && "/api/delete".equals(path)) {
                 String rawName = query.get("name");
-                boolean ok = store.deleteLocalFileByName(rawName);
+                String rawPl = query.get("playlist");
+                boolean ok = (rawPl != null && !rawPl.isEmpty())
+                        ? store.deleteLocalFile(rawPl, rawName)
+                        : store.deleteLocalFileByName(rawName);
                 if (ok && listener != null) listener.onFilesChanged("Удалён: " + rawName);
                 sendText(out, ok ? 200 : 404, ok ? "OK" : "Not Found", "application/json; charset=utf-8",
                         "{\"ok\":" + ok + "}");
+            } else if ("POST".equals(method) && "/api/delete_playlist".equals(path)) {
+                String rawPl = query.get("playlist");
+                int n = store.deleteLocalPlaylist(rawPl);
+                if (n > 0 && listener != null) listener.onFilesChanged("Удалена папка: " + rawPl + " (" + n + ")");
+                sendText(out, n > 0 ? 200 : 404, n > 0 ? "OK" : "Not Found", "application/json; charset=utf-8",
+                        "{\"ok\":" + (n > 0) + ",\"deleted\":" + n + "}");
             } else if ("POST".equals(method) && "/api/subsonic".equals(path)) {
                 long len = parseLong(headers.get("content-length"), -1);
                 if (len <= 0 || len > 8192) {
@@ -482,7 +499,13 @@ public final class LocalUploadServer {
                 + ".drop{border:2px dashed #2ee58c66;border-radius:14px;padding:22px 12px;text-align:center;background:#0c111a;cursor:pointer}"
                 + ".drop.over{background:#102b1f;border-color:#2ee58c}"
                 + "input[type=text],input[type=password],input[type=url]{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #28364a;background:#070a0f;color:#fff;margin-bottom:8px;font-size:14px}"
-                + ".btn{display:inline-block;background:#2ee58c;color:#070a0f;font-weight:700;border:none;border-radius:12px;padding:10px 16px;font-size:14px;cursor:pointer}"
+                + ".btn{display:inline-block;background:#2ee58c;color:#070a0f;font-weight:700;border:none;border-radius:12px;padding:10px 15px;font-size:13.5px;cursor:pointer}"
+                + ".btn.sec{background:#1b2535;color:#f0f5fa;border:1px solid #2b3a50}"
+                + ".btn-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}"
+                + ".chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}"
+                + ".chip{background:#162030;color:#b8c7da;border:1px solid #27364c;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}"
+                + ".chip.on{background:#102b1f;color:#2ee58c;border-color:#2ee58c}"
+                + ".grp{margin-top:12px}.grp-hd{display:flex;align-items:center;justify-content:space-between;margin:8px 0 4px;font-size:13px;font-weight:700;color:#2ee58c}"
                 + ".st{margin:10px 0;font-size:13px;color:#ffcc00;min-height:18px}"
                 + ".bar{height:8px;background:#1f2a3a;border-radius:99px;overflow:hidden;margin:8px 0;display:none}.bar>div{height:100%;background:#2ee58c;width:0%}"
                 + ".item{display:flex;align-items:center;justify-content:space-between;background:#0c111a;padding:10px 12px;border-radius:12px;margin:6px 0;gap:10px}"
@@ -490,10 +513,17 @@ public final class LocalUploadServer {
                 + ".del{background:#5c1e26;color:#ff9aa2;border:none;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px}"
                 + "</style></head><body>"
                 + "<h1>W-music • Wi-Fi Companion</h1><div class='stack'>"
-                + "<div class='card' style='" + upOrder + "'><h2>🎵 Upload MP3 / M4A / WAV / OGG / FLAC</h2>"
-                + "<div class='drop' id='drop'><div>Drop audio files here or tap button</div>"
+                + "<div class='card' style='" + upOrder + "'><h2>🎵 Upload Music &amp; Folders (Playlists)</h2>"
+                + "<p>Drop a whole music folder (PC) or type a playlist name &amp; pick files (iPhone / Android / PC):</p>"
+                + "<input type='text' id='plName' placeholder='Playlist / folder name (optional — leave empty for default)'/>"
+                + "<div id='plChips' class='chips'></div>"
+                + "<div class='drop' id='drop'><div>Drop audio files or whole folders here</div>"
                 + "<input type='file' id='pick' multiple accept='.mp3,.m4a,.aac,.wav,.ogg,.flac,audio/*' style='display:none'/>"
-                + "<button class='btn' style='margin-top:10px' onclick='document.getElementById(\"pick\").click()'>Choose files</button></div>"
+                + "<input type='file' id='pickDir' webkitdirectory directory multiple style='display:none'/>"
+                + "<div class='btn-row'>"
+                + "<button class='btn' onclick='document.getElementById(\"pick\").click()'>Choose files</button>"
+                + "<button class='btn sec' onclick='document.getElementById(\"pickDir\").click()'>📁 Choose folder</button>"
+                + "</div></div>"
                 + "<div id='status' class='st'></div><div class='bar' id='bar'><div id='fill'></div></div>"
                 + "<div id='free' class='meta' style='margin-bottom:6px'></div><div id='list'></div></div>"
                 + "<div class='card' style='" + subOrder + "'><h2>🌐 Connect Navidrome / Subsonic</h2>"
@@ -508,35 +538,62 @@ public final class LocalUploadServer {
                 + "<button class='btn' onclick='saveSC()'>Connect SoundCloud</button><div id='scSt' class='st'></div></div>"
                 + "</div><script>"
                 + "const T='" + token + "';const H={'X-Upload-Token':T};"
-                + "const st=document.getElementById('status'),bar=document.getElementById('bar'),fill=document.getElementById('fill');"
+                + "const AUDIO_RE=/\\.(mp3|m4a|aac|wav|ogg|flac)$/i;"
+                + "const st=document.getElementById('status'),bar=document.getElementById('bar'),fill=document.getElementById('fill'),plIn=document.getElementById('plName');"
                 + "async function refresh(){const r=await fetch('/api/list',{headers:H});const j=await r.json();"
                 + "document.getElementById('free').textContent='Free: '+j.freeMb+' MB • Files: '+j.files.length;"
+                + "const chips=document.getElementById('plChips');chips.textContent='';"
+                + "(j.playlists||[]).forEach(p=>{const c=document.createElement('button');c.type='button';c.className='chip'+(plIn.value.trim()===p?' on':'');"
+                + "c.textContent='📁 '+p;c.onclick=()=>{plIn.value=p;chips.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===c));};chips.appendChild(c);});"
                 + "const el=document.getElementById('list');el.textContent='';"
-                + "j.files.forEach(f=>{const d=document.createElement('div');d.className='item';"
+                + "const groups=new Map();j.files.forEach(f=>{const k=f.playlist||'';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(f);});"
+                + "groups.forEach((arr,pl)=>{const g=document.createElement('div');g.className='grp';"
+                + "const hd=document.createElement('div');hd.className='grp-hd';"
+                + "const lbl=document.createElement('span');lbl.textContent=pl?('📁 '+pl+' ('+arr.length+')'):('🎵 Default ('+arr.length+')');hd.appendChild(lbl);"
+                + "if(pl){const db=document.createElement('button');db.className='del';db.textContent='Delete folder';"
+                + "db.onclick=async()=>{await fetch('/api/delete_playlist?playlist='+encodeURIComponent(pl),{method:'POST',headers:H});refresh();};hd.appendChild(db);}"
+                + "g.appendChild(hd);"
+                + "arr.forEach(f=>{const d=document.createElement('div');d.className='item';"
                 + "const left=document.createElement('div');left.style.minWidth='0';"
                 + "const n=document.createElement('div');n.className='name';n.textContent=f.name;"
                 + "const m=document.createElement('div');m.className='meta';m.textContent=(f.bytes/1048576).toFixed(1)+' MB';"
                 + "left.appendChild(n);left.appendChild(m);"
                 + "const b=document.createElement('button');b.className='del';b.textContent='Delete';"
-                + "b.onclick=async()=>{await fetch('/api/delete?name='+encodeURIComponent(f.name),{method:'POST',headers:H});refresh();};"
-                + "d.appendChild(left);d.appendChild(b);el.appendChild(d);});}"
-                + "async function uploadFiles(files){if(!files||!files.length)return;bar.style.display='block';let ok=0;"
-                + "for(let i=0;i<files.length;i++){const f=files[i];st.textContent='Uploading '+(i+1)+'/'+files.length+': '+f.name;"
-                + "fill.style.width=Math.round((i/files.length)*100)+'%';"
-                + "const r=await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',headers:H,body:f});"
-                + "if(r.ok)ok++;else st.textContent='Error ('+f.name+'): '+await r.text();}"
-                + "fill.style.width='100%';st.textContent='Done! Uploaded: '+ok+'/'+files.length;setTimeout(()=>bar.style.display='none',1200);refresh();}"
+                + "b.onclick=async()=>{await fetch('/api/delete?playlist='+encodeURIComponent(f.playlist||'')+'&name='+encodeURIComponent(f.name),{method:'POST',headers:H});refresh();};"
+                + "d.appendChild(left);d.appendChild(b);g.appendChild(d);});el.appendChild(g);});}"
+                + "async function uploadEntries(items){const list=items.filter(x=>AUDIO_RE.test(x.file.name));"
+                + "if(!list.length){st.textContent='No supported audio files (MP3, M4A, AAC, WAV, OGG, FLAC)';return;}"
+                + "bar.style.display='block';let ok=0;const fallbackPl=plIn.value.trim();"
+                + "for(let i=0;i<list.length;i++){const it=list[i];const pl=it.playlist||fallbackPl;"
+                + "st.textContent='Uploading '+(i+1)+'/'+list.length+(pl?' ['+pl+']':'')+': '+it.file.name;"
+                + "fill.style.width=Math.round((i/list.length)*100)+'%';"
+                + "const q='?name='+encodeURIComponent(it.file.name)+(pl?'&playlist='+encodeURIComponent(pl):'');"
+                + "const r=await fetch('/api/upload'+q,{method:'POST',headers:H,body:it.file});"
+                + "if(r.ok)ok++;else st.textContent='Error ('+it.file.name+'): '+await r.text();}"
+                + "fill.style.width='100%';st.textContent='Done! Uploaded: '+ok+'/'+list.length;setTimeout(()=>bar.style.display='none',1200);refresh();}"
+                + "function fromFileList(files,useRelDir){const out=[];for(const f of files){let pl='';"
+                + "if(useRelDir&&f.webkitRelativePath){const seg=f.webkitRelativePath.split('/');if(seg.length>1)pl=seg[0];}"
+                + "out.push({file:f,playlist:pl});}return out;}"
+                + "async function readEntry(entry,rootPl,out){if(entry.isFile){const f=await new Promise((res,rej)=>entry.file(res,rej));out.push({file:f,playlist:rootPl});}"
+                + "else if(entry.isDirectory){const pl=rootPl||entry.name;const rd=entry.createReader();"
+                + "while(true){const batch=await new Promise((res,rej)=>rd.readEntries(res,rej));if(!batch.length)break;"
+                + "for(const ch of batch)await readEntry(ch,pl,out);}}}"
                 + "async function saveSubsonic(){const o=document.getElementById('subSt');o.textContent='Checking...';"
                 + "const r=await fetch('/api/subsonic',{method:'POST',headers:H,body:JSON.stringify({url:subUrl.value,user:subUser.value,pass:subPass.value})});"
                 + "o.textContent=r.ok?'✓ Connected! Check your watch.':'Error: '+await r.text();}"
                 + "async function saveSC(){const o=document.getElementById('scSt');o.textContent='Checking...';"
                 + "const r=await fetch('/api/soundcloud',{method:'POST',headers:H,body:JSON.stringify({profile:scProf.value})});"
                 + "o.textContent=r.ok?'✓ Connected! Check your watch.':'Error: '+await r.text();}"
-                + "document.getElementById('pick').onchange=e=>{uploadFiles(e.target.files);e.target.value='';};"
+                + "document.getElementById('pick').onchange=e=>{uploadEntries(fromFileList(e.target.files,false));e.target.value='';};"
+                + "document.getElementById('pickDir').onchange=e=>{uploadEntries(fromFileList(e.target.files,true));e.target.value='';};"
                 + "const drop=document.getElementById('drop');"
                 + "drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};"
                 + "drop.ondragleave=()=>drop.classList.remove('over');"
-                + "drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');uploadFiles(e.dataTransfer.files);};"
+                + "drop.ondrop=async e=>{e.preventDefault();drop.classList.remove('over');"
+                + "const dtItems=e.dataTransfer&&e.dataTransfer.items;"
+                + "if(dtItems&&dtItems.length&&dtItems[0].webkitGetAsEntry){const out=[];"
+                + "for(const it of dtItems){const en=it.webkitGetAsEntry();if(en)await readEntry(en,'',out);}uploadEntries(out);}"
+                + "else if(e.dataTransfer&&e.dataTransfer.files){uploadEntries(fromFileList(e.dataTransfer.files,false));}};"
                 + "refresh();"
                 + "</script></body></html>";
     }

@@ -1155,8 +1155,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         if (Track.SOURCE_LOCAL.equals(active.source)) {
             boolean deleted = false;
             if (active.localPath != null) {
-                File f = new File(active.localPath);
-                if (f.exists()) deleted = f.delete();
+                deleted = store.deleteLocalFileByPath(active.localPath);
             }
             if (!deleted && active.id != null && active.id.startsWith("local:")) {
                 deleted = store.deleteLocalFileByName(active.id.substring(6));
@@ -1527,7 +1526,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.2.7"));
+        col.addView(makeMutedNote("W-music v1.2.8"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
