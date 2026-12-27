@@ -22,7 +22,7 @@
 - **SoundCloud** — подключение профиля по QR, лайки/треки/плейлисты и офлайн-скачивание.
 - **Свои MP3 / M4A / AAC / WAV / OGG / FLAC** — встроенный защищённый Wi-Fi загрузчик по QR-коду с одноразовым токеном (работает с iPhone Safari, Android Chrome, Windows/macOS/Linux без установки компаньона).
 
-## Возможности (v1.2.3)
+## Возможности (v1.2.5)
 - **5 языков с мгновенным переключением прямо на часах:** Русский, English, 简体中文, Español, Deutsch (+ Авто).
 - **Обновление прямо с часов** — проверка и установка новых версий с GitHub Releases прямо в настройках W-music с криптографической проверкой подписи SHA-256 (на Huawei Watch 3/4 через локальный ADB, на Wear OS через PackageInstaller).
 - **Настоящий часовой UI** — круговая дуга прогресса по краю экрана, свайп-назад, коронка громкости, векторные кнопки, Shuffle и Repeat.
@@ -42,6 +42,18 @@
   ```sh
   python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"
   ```
+
+> **Примечание для Wear OS 4 / 5** (Galaxy Watch 5/6/7/8, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2, TicWatch Pro 5): сам `W-music.apk` работает полностью, но в Wear OS 4/5 вместо порта `5555` используется беспроводная отладка с 6-значным кодом сопряжения (`adb pair`). Ставьте `W-music.apk` через **Bugjaeger**, **WearPlay**, **Wear Installer 2** или `adb pair` + `adb install` на ПК.
+
+## Совместимость часов
+
+| Модель часов | Система | Поддержка |
+|---|---|---|
+| **Huawei Watch 3 / 3 Pro / 4 / 4 Pro** | HarmonyOS 2–4 | ✓ Полная (работает с iPhone и Android, скрипт в 1 команду) |
+| **Wear OS 2 / 3** (TicWatch Pro 3, Fossil Gen 5/6, Oppo Watch, Galaxy Watch 4/5 на Wear OS 3.5) | Wear OS 2–3 | ✓ Полная (скрипт в 1 команду) |
+| **Wear OS 4 / 5** (Galaxy Watch 4–8/Ultra, Pixel Watch 1–3, Xiaomi Watch 2, OnePlus Watch 2/3) | Wear OS 4–5 | ✓ Работает (установка APK через `adb pair` / Bugjaeger / WearPlay) |
+| Huawei Watch GT 2–6, Watch Fit, Watch Ultimate 1 | LiteOS | ✗ Не поддерживается (RTOS) |
+| Huawei Watch 5 / Ultimate 2 | HarmonyOS 5 (NEXT) | ✗ Не поддерживается (нет Android-подсистемы) |
 
 ---
 

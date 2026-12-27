@@ -22,7 +22,7 @@ Ultra-lightweight (**~169 KB APK**), GMS-free, offline-first music player purpos
 - **SoundCloud** — link your profile via QR, browse likes/tracks/playlists, stream & download offline.
 - **Local MP3 / M4A / AAC / WAV / OGG / FLAC** — built-in token-protected Wi-Fi transfer server via QR code (works from iPhone Safari, Android Chrome, Windows/macOS/Linux browsers — no companion app needed).
 
-## Key Features (v1.2.3)
+## Key Features (v1.2.5)
 - **5 Built-in Languages** with instant in-app switching: **English, Русский, 简体中文, Español, Deutsch** (+ Auto system locale).
 - **In-App Self-Updates** — check & install new versions straight from the watch via GitHub Releases with SHA-256 signing certificate verification (works on Huawei Watch 3/4 via local ADB and on Wear OS via PackageInstaller).
 - **True Watch UX** — circular perimeter progress arc, native left-to-right swipe-back, rotary crown volume & scrolling, unified vector icons, Shuffle & Repeat.
@@ -42,6 +42,18 @@ Ultra-lightweight (**~169 KB APK**), GMS-free, offline-first music player purpos
   ```sh
   python3 -c "exec(__import__('urllib.request').request.urlopen('https://ortailss.github.io/w-music/iphone-install.py').read().decode())"
   ```
+
+> **Wear OS 4 / 5 note** (Galaxy Watch 5/6/7/8, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2, TicWatch Pro 5): `W-music.apk` works fully, but Wear OS 4/5 requires a 6-digit wireless pairing code (`adb pair`) instead of classic port `5555`. Install `W-music.apk` via **Wear Installer 2**, **Bugjaeger**, **WearPlay**, or `adb pair` + `adb install` on PC.
+
+## Supported Smartwatches
+
+| Smartwatch | OS | Status |
+|---|---|---|
+| **Huawei Watch 3 / 3 Pro / 4 / 4 Pro** | HarmonyOS 2–4 | ✓ Full (works with iPhone & Android, 1-line install) |
+| **Wear OS 2 / 3** (TicWatch Pro 3, Fossil Gen 5/6, Oppo Watch, Galaxy Watch 4/5 on Wear OS 3.5) | Wear OS 2–3 | ✓ Full (1-line install) |
+| **Wear OS 4 / 5** (Galaxy Watch 4–8/Ultra, Pixel Watch 1–3, Xiaomi Watch 2, OnePlus Watch 2/3) | Wear OS 4–5 | ✓ Works (install APK via `adb pair` / Bugjaeger / Wear Installer 2) |
+| Huawei Watch GT 2–6, Watch Fit, Watch Ultimate 1 | LiteOS | ✗ Not supported (RTOS) |
+| Huawei Watch 5 / Ultimate 2 | HarmonyOS 5 (NEXT) | ✗ Not supported (no Android subsystem) |
 
 ## Build from Source
 

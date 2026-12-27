@@ -5,10 +5,91 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="referrer" content="no-referrer"/>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'"/>
-<title>W-music — Standalone Offline Music Player for Huawei Watch 3 / 4 &amp; Wear OS</title>
+<title>W-music — Яндекс Музыка, Navidrome, SoundCloud и MP3 офлайн на Huawei Watch 3 / 4 и Wear OS</title>
 <link rel="icon" type="image/png" href="icon.png"/>
 <link rel="apple-touch-icon" href="icon.png"/>
-<meta name="description" content="Ultra-lightweight (~150 KB) offline music player for Huawei Watch 3/4 (HarmonyOS) & Wear OS: Yandex Music, Navidrome/Subsonic, SoundCloud, and Wi-Fi MP3 transfer. 1-line install from Windows, macOS, Linux, iPhone & Android."/>
+<meta name="description" content="Ультралёгкий (~169 КБ) автономный музыкальный плеер для Huawei Watch 3 / 4 (HarmonyOS, работает и с iPhone!) и Wear OS: Яндекс Музыка (Моя волна, плейлисты, QR-вход), Navidrome / Subsonic, SoundCloud и загрузка своих MP3 по Wi-Fi. Установка в 1 команду без Bugjaeger."/>
+<meta name="keywords" content="Яндекс Музыка на часы, Huawei Watch 3, Huawei Watch 4, Huawei Watch 3 Pro, Huawei Watch 4 Pro, HarmonyOS, Wear OS, автономный плеер для часов, музыка на часах без телефона, офлайн музыка Huawei Watch, Navidrome Wear OS, Subsonic smartwatch, SoundCloud watch, W-music, MP3 на Huawei Watch с iPhone"/>
+<link rel="canonical" href="https://ortailss.github.io/w-music/"/>
+<meta name="robots" content="index,follow,max-image-preview:large"/>
+<meta property="og:type" content="website"/>
+<meta property="og:locale" content="ru_RU"/>
+<meta property="og:locale:alternate" content="en_US"/>
+<meta property="og:site_name" content="W-music"/>
+<meta property="og:url" content="https://ortailss.github.io/w-music/"/>
+<meta property="og:title" content="W-music — автономная музыка на Huawei Watch 3 / 4 и Wear OS"/>
+<meta property="og:description" content="Яндекс Музыка (QR-вход, Моя волна, офлайн), Navidrome / Subsonic, SoundCloud и локальные MP3 по Wi-Fi в 169 КБ без Google-сервисов."/>
+<meta property="og:image" content="https://ortailss.github.io/w-music/og-preview.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="W-music — Standalone Offline Music Player for Huawei Watch 3 / 4 &amp; Wear OS"/>
+<meta name="twitter:description" content="Yandex Music, Navidrome / Subsonic, SoundCloud &amp; Wi-Fi MP3 transfer on your wrist (~169 KB, zero GMS, 1-line install)."/>
+<meta name="twitter:image" content="https://ortailss.github.io/w-music/og-preview.png"/>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "W-music",
+      "alternateName": ["W-music Watch", "Яндекс Музыка для Huawei Watch 3 / 4"],
+      "applicationCategory": "MusicApplication",
+      "operatingSystem": "HarmonyOS 2, HarmonyOS 3, HarmonyOS 4, Android 10+, Wear OS 2, Wear OS 3, Wear OS 4, Wear OS 5",
+      "softwareVersion": "1.2.5",
+      "fileSize": "169KB",
+      "inLanguage": ["ru", "en", "zh", "es", "de"],
+      "url": "https://ortailss.github.io/w-music/",
+      "downloadUrl": "https://github.com/ortailss/w-music/releases/latest/download/W-music.apk",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "RUB" },
+      "description": "Ультралёгкий автономный офлайн-плеер с открытым исходным кодом для Huawei Watch 3 / 4 (HarmonyOS 2–4, работает с iPhone и Android) и Wear OS: Яндекс Музыка, Navidrome/Subsonic, SoundCloud и загрузка своих MP3 по Wi-Fi QR."
+    },
+    {
+      "@type": "HowTo",
+      "name": "Как установить Яндекс Музыку и W-music на Huawei Watch 3 / 4 и Wear OS",
+      "description": "Установка автономного офлайн-плеера W-music по Wi-Fi за 2 минуты без Bugjaeger с Windows, macOS, Linux, iPhone или Android.",
+      "totalTime": "PT2M",
+      "step": [
+        { "@type": "HowToStep", "name": "Подключите часы к Wi-Fi", "text": "Подключите часы к той же Wi-Fi сети, что и компьютер или телефон (либо раздайте точку доступа с телефона)." },
+        { "@type": "HowToStep", "name": "Включите отладку по Wi-Fi", "text": "Откройте Настройки → Сведения, нажмите 7 раз по Версии ПО, затем в меню Для разработчиков включите Отладку по HDC и Отладку по Wi-Fi." },
+        { "@type": "HowToStep", "name": "Запустите 1-строчный установщик", "text": "Выполните команду в PowerShell (Windows), Терминале (macOS/Linux) или a-Shell (iPhone) — скрипт найдёт часы в сети, поставит W-music.apk и выдаст права на фон." },
+        { "@type": "HowToStep", "name": "Войдите по QR и скачайте музыку", "text": "Отсканируйте QR-код на экране часов камерой телефона (Яндекс Паспорт, Navidrome, SoundCloud или загрузка своих MP3) и сохраните треки в память часов для прослушивания без телефона." }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Работает ли W-music (Яндекс Музыка и MP3) на Huawei Watch 3 / 4 в связке с iPhone?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Да. На Huawei Watch 3 / 3 Pro / 4 / 4 Pro приложение W-music работает полностью автономно прямо на часах — даже с iPhone. Установить его можно прямо с iPhone через бесплатный a-Shell, а входить в сервисы и перекидывать MP3 — по QR-коду из Safari." }
+        },
+        {
+          "@type": "Question",
+          "name": "Чем W-music лучше модифицированного APK Яндекс Музыки с 4PDA?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Мод с 4PDA весит больше 100 МБ и просто меняет DPI телефонного интерфейса, который неудобен на круглом экране и не управляется со встроенного виджета часов. W-music весит ~169 КБ, создан специально под круглый экран 466×466, работает со встроенным виджетом и кнопками Bluetooth-наушников, экономнее расходует батарею и поддерживает 4 источника (Яндекс Музыка, Navidrome, SoundCloud и локальные MP3)." }
+        },
+        {
+          "@type": "Question",
+          "name": "Как установить W-music на Wear OS 4 и Wear OS 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3)?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Сам W-music.apk полностью работает на Wear OS 4 и 5, но в этих версиях Google заменил отладку на порту 5555 на беспроводную отладку с 6-значным кодом сопряжения (adb pair). Поэтому на Wear OS 4/5 проще поставить W-music.apk через Wear Installer 2, Bugjaeger, WearPlay или команды adb pair + adb connect на ПК." }
+        },
+        {
+          "@type": "Question",
+          "name": "Подойдёт ли W-music на Huawei Watch GT, Watch Fit или Huawei Watch 5?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Нет. Серии GT и Fit работают на закрытой системе LiteOS без Android-приложений, а Huawei Watch 5 / Ultimate 2 — на HarmonyOS 5 (NEXT) без Android-подсистемы и без свободной установки APK." }
+        },
+        {
+          "@type": "Question",
+          "name": "Безопасно ли вводить данные и как обновляется приложение?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Весь исходный код открыт на GitHub, allowBackup отключён, публичные сервисы работают строго по HTTPS, а встроенный Wi-Fi загрузчик защищён одноразовым QR-токеном и отключается сам через 10 минут. Обновления проверяются и ставятся прямо с часов с криптографической проверкой SHA-256 сертификата подписи." }
+        }
+      ]
+    }
+  ]
+}
+</script>
 <style>
   :root{
     --bg:#070a0f; --card:#111824; --card2:#0c111a; --line:#1f2a3a;
@@ -123,6 +204,14 @@
   table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:44px}
   th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}
   th{color:var(--muted);font-weight:600;background:var(--card2)} tr:last-child td{border-bottom:none}
+  .note-box{background:#101c2a;border:1px solid #223b59;border-radius:14px;padding:13px 16px;font-size:13.5px;color:#cfe3fa;margin-top:14px}
+  .faq-list{display:flex;flex-direction:column;gap:10px;margin-bottom:44px}
+  details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 18px}
+  summary{cursor:pointer;font-weight:700;font-size:15px;list-style:none;position:relative;padding-right:26px}
+  summary::-webkit-details-marker{display:none}
+  summary:after{content:"+";color:var(--accent);font-size:20px;line-height:1;position:absolute;right:0;top:50%;transform:translateY(-50%)}
+  details[open] summary:after{content:"−"}
+  details p{margin:10px 0 0;color:var(--muted);font-size:14px}
   footer{margin-top:48px;padding-top:22px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;text-align:center;line-height:1.7}
 </style>
 </head>
@@ -135,6 +224,7 @@
       <a href="#install" data-i="nav_install">Установка</a>
       <a href="#devices" data-i="nav_devices">Часы</a>
       <a href="#security" data-i="nav_sec">Безопасность</a>
+      <a href="#faq" data-i="nav_faq">FAQ</a>
       <a href="https://github.com/ortailss/w-music/issues" target="_blank" rel="noopener">GitHub ↗</a>
     </div>
     <div class="lang-bar">
@@ -271,6 +361,7 @@
         <li data-i="prep_3">В «Для разработчиков» включите «Отладка по HDC» и «Отладка по Wi-Fi» (на Wear OS: Отладка по ADB и Wi-Fi).</li>
         <li data-i="prep_4">Не гасите экран часов во время установки и временно выключите VPN на телефоне/ПК.</li>
       </ol>
+      <div class="note-box" data-i="wear45_note">Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): сам W-music работает полностью, но эти часы требуют код сопряжения (adb pair) вместо порта 5555 — ставьте W-music.apk через Bugjaeger, WearPlay, Wear Installer 2 или adb pair на ПК.</div>
     </div>
 
     <div class="tabs">
@@ -334,10 +425,11 @@
     <table>
       <thead><tr><th data-i="th_model">Модель</th><th>OS</th><th data-i="th_sup">Поддержка</th></tr></thead>
       <tbody>
-        <tr><td><b>Huawei Watch 3 / 3 Pro / 4 / 4 Pro</b></td><td>HarmonyOS 2–4</td><td style="color:var(--accent)"><b>✓ Full</b></td></tr>
-        <tr><td><b>Wear OS 2–5</b> (Galaxy Watch 4–7, Pixel Watch, TicWatch, Xiaomi Watch 2)</td><td>Wear OS</td><td style="color:var(--accent)"><b>✓ Full</b></td></tr>
-        <tr><td>Huawei Watch GT 2–5, Watch Fit, Watch Ultimate</td><td>LiteOS</td><td style="color:var(--muted)">✗ (RTOS)</td></tr>
-        <tr><td>Huawei Watch 5</td><td>HarmonyOS 5 (NEXT)</td><td style="color:var(--muted)">✗ (No Android)</td></tr>
+        <tr><td><b>Huawei Watch 3 / 3 Pro / 4 / 4 Pro</b></td><td>HarmonyOS 2–4</td><td style="color:var(--accent)"><b data-i="sup_full">✓ Полная (скрипт в 1 команду)</b></td></tr>
+        <tr><td><b>Wear OS 2 / 3</b> (TicWatch Pro 3, Fossil Gen 5/6, Oppo Watch, Galaxy Watch 4/5 на Wear OS 3.5)</td><td>Wear OS 2–3</td><td style="color:var(--accent)"><b data-i="sup_full">✓ Полная (скрипт в 1 команду)</b></td></tr>
+        <tr><td><b>Wear OS 4 / 5</b> (Galaxy Watch 4–8/Ultra, Pixel Watch 1–3, Xiaomi Watch 2, OnePlus Watch 2/3, TicWatch Pro 5)</td><td>Wear OS 4–5</td><td style="color:var(--blue)"><b data-i="sup_w45">✓ Работает (adb pair / Bugjaeger / WearPlay)</b></td></tr>
+        <tr><td>Huawei Watch GT 2–6, Watch Fit, Watch Ultimate 1</td><td>LiteOS</td><td style="color:var(--muted)">✗ (RTOS)</td></tr>
+        <tr><td>Huawei Watch 5 / Ultimate 2</td><td>HarmonyOS 5 (NEXT)</td><td style="color:var(--muted)">✗ (No Android)</td></tr>
       </tbody>
     </table>
   </section>
@@ -360,6 +452,32 @@
     </div>
   </section>
 
+  <section id="faq">
+    <h2 data-i="sec_faq">Частые вопросы (FAQ)</h2>
+    <div class="faq-list">
+      <details>
+        <summary data-i="faq_q1">Работает ли W-music на Huawei Watch 3 / 4 в связке с iPhone?</summary>
+        <p data-i="faq_a1">Да. После установки плеер работает полностью автономно прямо на часах — даже если ваш основной телефон iPhone. Установить можно прямо с iPhone через бесплатный a-Shell, а заходить в сервисы и закидывать MP3 — по QR из Safari.</p>
+      </details>
+      <details>
+        <summary data-i="faq_q2">Чем W-music лучше мода Яндекс Музыки с 4PDA?</summary>
+        <p data-i="faq_a2">Мод с 4PDA весит 100+ МБ, сохраняет телефонную вёрстку и не управляется со встроенного виджета часов. W-music весит ~169 КБ, сделан специально под круглый экран 466×466, управляется с виджета и кнопок Bluetooth-наушников, экономнее тратит заряд и объединяет 4 источника (Яндекс Музыка, Navidrome, SoundCloud, локальные MP3).</p>
+      </details>
+      <details>
+        <summary data-i="faq_q3">Почему на Wear OS 4 / 5 скрипт не находит часы автоматически?</summary>
+        <p data-i="faq_a3">В Wear OS 4 и 5 Google заменил отладку на порту 5555 на беспроводную отладку с 6-значным кодом сопряжения (adb pair). Само приложение W-music.apk на них работает без проблем — просто установите APK через Bugjaeger, WearPlay, Wear Installer 2 или adb pair на ПК.</p>
+      </details>
+      <details>
+        <summary data-i="faq_q4">Как обновлять приложение — снова нужен ПК или телефон?</summary>
+        <p data-i="faq_a4">Нет. Новые версии проверяются и устанавливаются прямо с часов (Настройки → Проверить обновления). Перед установкой W-music проверяет криптографическую подпись SHA-256 релиза с GitHub.</p>
+      </details>
+      <details>
+        <summary data-i="faq_q5">Встанет ли W-music на Huawei Watch GT, Watch Fit или Watch 5?</summary>
+        <p data-i="faq_a5">Нет. Серии GT и Fit работают на закрытой LiteOS без Android-приложений, а Watch 5 / Ultimate 2 — на HarmonyOS 5 (NEXT), где нет Android-подсистемы и свободной установки сторонних пакетов.</p>
+      </details>
+    </div>
+  </section>
+
   <footer>
     <div style="margin-bottom:8px">
       <a href="https://github.com/ortailss/w-music" target="_blank" rel="noopener">GitHub</a> &nbsp;•&nbsp;
@@ -373,7 +491,7 @@
 <script>
 const I18N = {
   ru: {
-    nav_sources:"Источники", nav_install:"Установка", nav_devices:"Часы", nav_sec:"Безопасность",
+    nav_sources:"Источники", nav_install:"Установка", nav_devices:"Часы", nav_sec:"Безопасность", nav_faq:"FAQ",
     badge:"v1.2.5 • ~169 КБ • 5 языков • Без Google-сервисов",
     sw_ym:"Яндекс Музыка", sw_loc:"Локально (MP3)",
     st_offline:"ОФЛАЙН", st_stream:"СТРИМ", st_local:"ЛОКАЛЬНО",
@@ -407,10 +525,23 @@ const I18N = {
     sec_2:"Встроенный Wi-Fi сервер работает только на экране загрузки, сам отключается через 10 минут простоя, принимает только локальную сеть и требует случайный одноразовый токен из QR.",
     sec_3:"allowBackup=\"false\" защищает токены от ADB-бэкапа. Весь исходный код открыт на GitHub и собирается чистым Android SDK за 2 секунды.",
     issues_link:"Вопросы, баги и идеи (Issues) ↗",
+    wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): сам W-music работает полностью, но эти часы требуют код сопряжения (adb pair) вместо порта 5555 — ставьте W-music.apk через Bugjaeger, WearPlay, Wear Installer 2 или adb pair на ПК.",
+    sup_full:"✓ Полная (скрипт в 1 команду)", sup_w45:"✓ Работает (adb pair / Bugjaeger / WearPlay)",
+    sec_faq:"Частые вопросы (FAQ)",
+    faq_q1:"Работает ли W-music на Huawei Watch 3 / 4 в связке с iPhone?",
+    faq_a1:"Да. После установки плеер работает полностью автономно прямо на часах — даже если ваш основной телефон iPhone. Установить можно прямо с iPhone через бесплатный a-Shell, а заходить в сервисы и закидывать MP3 — по QR из Safari.",
+    faq_q2:"Чем W-music лучше мода Яндекс Музыки с 4PDA?",
+    faq_a2:"Мод с 4PDA весит 100+ МБ, сохраняет телефонную вёрстку и не управляется со встроенного виджета часов. W-music весит ~169 КБ, сделан специально под круглый экран 466×466, управляется с виджета и кнопок Bluetooth-наушников, экономнее тратит заряд и объединяет 4 источника (Яндекс Музыка, Navidrome, SoundCloud, локальные MP3).",
+    faq_q3:"Почему на Wear OS 4 / 5 скрипт не находит часы автоматически?",
+    faq_a3:"В Wear OS 4 и 5 Google заменил отладку на порту 5555 на беспроводную отладку с 6-значным кодом сопряжения (adb pair). Само приложение W-music.apk на них работает без проблем — просто установите APK через Bugjaeger, WearPlay, Wear Installer 2 или adb pair на ПК.",
+    faq_q4:"Как обновлять приложение — снова нужен ПК или телефон?",
+    faq_a4:"Нет. Новые версии проверяются и устанавливаются прямо с часов (Настройки → Проверить обновления). Перед установкой W-music проверяет криптографическую подпись SHA-256 релиза с GitHub.",
+    faq_q5:"Встанет ли W-music на Huawei Watch GT, Watch Fit или Watch 5?",
+    faq_a5:"Нет. Серии GT и Fit работают на закрытой LiteOS без Android-приложений, а Watch 5 / Ultimate 2 — на HarmonyOS 5 (NEXT), где нет Android-подсистемы и свободной установки сторонних пакетов.",
     footer:"Авторизация и загрузка треков происходят напрямую с официальных серверов выбранных сервисов по HTTPS. W-music — независимый проект с открытым исходным кодом, созданный энтузиастами. Проект не связан с ООО «Яндекс» (Яндекс Музыка), SoundCloud и Huawei; все товарные знаки принадлежат их правообладателям."
   },
   en: {
-    nav_sources:"Sources", nav_install:"Install", nav_devices:"Watches", nav_sec:"Security",
+    nav_sources:"Sources", nav_install:"Install", nav_devices:"Watches", nav_sec:"Security", nav_faq:"FAQ",
     badge:"v1.2.5 • ~169 KB • 5 Languages • Zero GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
@@ -444,10 +575,23 @@ const I18N = {
     sec_2:"Built-in Wi-Fi upload server runs only while open (auto-stops after 10 min idle), restricts to private LAN, requires a random 8-char QR token, and blocks path traversal.",
     sec_3:"allowBackup=\"false\" protects tokens from ADB backup extraction. 100% open source and compiles with pure Android SDK in 2 seconds.",
     issues_link:"Feedback, Bugs & Ideas (Issues) ↗",
+    wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): W-music runs great, but Wear OS 4/5 requires a 6-digit pairing code (adb pair) instead of port 5555 — install W-music.apk via Wear Installer 2, Bugjaeger, WearPlay, or adb pair on PC.",
+    sup_full:"✓ Full (1-line script)", sup_w45:"✓ Works (adb pair / Bugjaeger / WearPlay)",
+    sec_faq:"Frequently Asked Questions (FAQ)",
+    faq_q1:"Does W-music work on Huawei Watch 3 / 4 paired with an iPhone?",
+    faq_a1:"Yes. Once installed, W-music runs 100% standalone on the watch even if your phone is an iPhone. You can install it directly from iPhone using free a-Shell, and log in or upload MP3s via QR in Safari.",
+    faq_q2:"How is W-music better than patched phone APKs on smartwatches?",
+    faq_a2:"Patched phone APKs are 100+ MB, keep cramped phone layouts, drain battery, and miss system media widget controls. W-music is ~169 KB, built for round 466×466 screens, integrates with the watch media widget & Bluetooth headset buttons, and combines 4 sources (Yandex Music, Navidrome, SoundCloud, local MP3).",
+    faq_q3:"Why doesn't the 1-line script auto-discover Wear OS 4 / 5 watches?",
+    faq_a3:"Wear OS 4 and 5 replaced classic port 5555 debugging with TLS Wireless Debugging + a 6-digit pairing code (adb pair). W-music.apk itself works fully — install it with Wear Installer 2, Bugjaeger, WearPlay, or adb pair + adb install from PC.",
+    faq_q4:"How do updates work — do I need a PC again?",
+    faq_a4:"No. You can check and install updates right from the watch (Settings → Check for updates). W-music verifies the GitHub release's SHA-256 signing certificate before installing.",
+    faq_q5:"Does W-music support Huawei Watch GT, Watch Fit, or Watch 5?",
+    faq_a5:"No. Watch GT and Fit run closed LiteOS without Android apps, and Huawei Watch 5 / Ultimate 2 run HarmonyOS 5 (NEXT) without an Android subsystem.",
     footer:"Authentication and downloads connect directly to official service servers over HTTPS. W-music is an independent open-source community project and is not affiliated with Yandex, SoundCloud, or Huawei."
   },
   zh: {
-    nav_sources:"音乐源", nav_install:"安装", nav_devices:"支持型号", nav_sec:"安全",
+    nav_sources:"音乐源", nav_install:"安装", nav_devices:"支持型号", nav_sec:"安全", nav_faq:"常见问题",
     badge:"v1.2.5 • ~169 KB • 5 种语言 • 无需 GMS",
     sw_ym:"Yandex 音乐", sw_loc:"本地 MP3",
     st_offline:"离线", st_stream:"在线", st_local:"本地",
@@ -480,10 +624,23 @@ const I18N = {
     sec_2:"Wi-Fi 传歌仅在打开时运行（10 分钟无操作自动关闭），仅限局域网并需随机 QR 令牌。",
     sec_3:"allowBackup=\"false\" 防止 ADB 备份导出令牌，完全开源。",
     issues_link:"反馈与建议 (Issues) ↗",
+    wear45_note:"Wear OS 4 / 5（Galaxy Watch 5/6/7、Pixel Watch 2/3、OnePlus Watch 2/3、Xiaomi Watch 2）：W-music 可正常运行，但系统要求 6 位配对码 (adb pair) 而非 5555 端口，请使用 Bugjaeger / Wear Installer 2 或电脑 adb pair 安装 W-music.apk。",
+    sup_full:"✓ 完整支持（一键脚本）", sup_w45:"✓ 支持（adb pair / Bugjaeger）",
+    sec_faq:"常见问题 (FAQ)",
+    faq_q1:"华为 Watch 3 / 4 配对 iPhone 能用吗？",
+    faq_a1:"可以。安装后 W-music 完全在手表端独立运行，支持用 iPhone 免费软件 a-Shell 安装，并在 Safari 扫码登录与传歌。",
+    faq_q2:"W-music 和手机版修改 APK 有什么区别？",
+    faq_a2:"手机版 APK 体积超过 100 MB 且界面适配差；W-music 仅约 169 KB，专为圆形表盘设计，支持表冠、系统音乐卡片与蓝牙耳机控制，并集成 4 种音乐来源。",
+    faq_q3:"为什么一键脚本无法自动发现 Wear OS 4 / 5 手表？",
+    faq_a3:"Wear OS 4/5 改用了带 6 位配对码的无线调试（adb pair）。请下载 W-music.apk 并通过 Wear Installer 2、Bugjaeger 或电脑 adb pair 安装。",
+    faq_q4:"以后更新还需要连接电脑吗？",
+    faq_a4:"不需要，在手表「设置 → 检查更新」即可直接校验 SHA-256 签名并在线升级。",
+    faq_q5:"支持华为 Watch GT、Fit 或 Watch 5 吗？",
+    faq_a5:"不支持。GT / Fit 使用封闭的 LiteOS，Watch 5 / Ultimate 2 使用 HarmonyOS NEXT，均不支持安装 Android APK。",
     footer:"W-music 是独立的开源社区项目，与 Yandex、SoundCloud 及华为无任何关联。"
   },
   es: {
-    nav_sources:"Fuentes", nav_install:"Instalar", nav_devices:"Relojes", nav_sec:"Seguridad",
+    nav_sources:"Fuentes", nav_install:"Instalar", nav_devices:"Relojes", nav_sec:"Seguridad", nav_faq:"FAQ",
     badge:"v1.2.5 • ~169 KB • 5 idiomas • Sin GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
@@ -516,10 +673,23 @@ const I18N = {
     sec_2:"El servidor Wi-Fi solo funciona en pantalla activa (se apaga tras 10 min) con token QR de un solo uso.",
     sec_3:"allowBackup=\"false\" protege tus tokens. 100% código abierto.",
     issues_link:"Errores e ideas (Issues) ↗",
+    wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): W-music funciona perfectamente, pero requiere código de emparejamiento (adb pair) en lugar del puerto 5555 — instala W-music.apk con Wear Installer 2, Bugjaeger o adb pair en PC.",
+    sup_full:"✓ Total (script en 1 línea)", sup_w45:"✓ Funciona (adb pair / Bugjaeger)",
+    sec_faq:"Preguntas frecuentes (FAQ)",
+    faq_q1:"¿Funciona W-music en Huawei Watch 3 / 4 con iPhone?",
+    faq_a1:"Sí. Funciona de forma 100% independiente en el reloj incluso con iPhone: se instala desde a-Shell y puedes subir MP3 desde Safari por QR.",
+    faq_q2:"¿Por qué es mejor que un APK de teléfono modificado?",
+    faq_a2:"Pesa ~169 KB frente a 100+ MB, está diseñado para pantallas redondas, funciona con el widget del reloj y botones Bluetooth, y reúne 4 fuentes de música.",
+    faq_q3:"¿Por qué el script no detecta Wear OS 4 / 5 automáticamente?",
+    faq_a3:"Wear OS 4 y 5 usan depuración inalámbrica con código de 6 dígitos (adb pair). Descarga W-music.apk e instálalo con Wear Installer 2, Bugjaeger o adb pair.",
+    faq_q4:"¿Cómo se actualiza W-music?",
+    faq_a4:"Directamente desde el reloj (Ajustes → Buscar actualizaciones) con verificación criptográfica SHA-256.",
+    faq_q5:"¿Funciona en Huawei Watch GT, Fit o Watch 5?",
+    faq_a5:"No. GT/Fit usan LiteOS y Watch 5 usa HarmonyOS NEXT sin soporte para APK de Android.",
     footer:"W-music es un proyecto open-source independiente y no está afiliado con Yandex, SoundCloud ni Huawei."
   },
   de: {
-    nav_sources:"Quellen", nav_install:"Installation", nav_devices:"Uhren", nav_sec:"Sicherheit",
+    nav_sources:"Quellen", nav_install:"Installation", nav_devices:"Uhren", nav_sec:"Sicherheit", nav_faq:"FAQ",
     badge:"v1.2.5 • ~169 KB • 5 Sprachen • Ohne GMS",
     sw_ym:"Yandex Music", sw_loc:"Lokal (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOKAL",
@@ -552,6 +722,19 @@ const I18N = {
     sec_2:"WLAN-Upload läuft nur bei geöffnetem Bildschirm (Auto-Stopp nach 10 Min.) mit zufälligem QR-Token.",
     sec_3:"allowBackup=\"false\" schützt Tokens vor ADB-Backups. 100% Open Source.",
     issues_link:"Feedback & Fehler melden (Issues) ↗",
+    wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): W-music läuft problemlos, aber Wear OS 4/5 nutzt einen 6-stelligen Kopplungscode (adb pair) statt Port 5555 — installiere W-music.apk per Wear Installer 2, Bugjaeger oder adb pair am PC.",
+    sup_full:"✓ Voll (1-Zeilen-Skript)", sup_w45:"✓ Läuft (adb pair / Bugjaeger)",
+    sec_faq:"Häufige Fragen (FAQ)",
+    faq_q1:"Funktioniert W-music auf der Huawei Watch 3 / 4 mit einem iPhone?",
+    faq_a1:"Ja. Nach der Installation läuft W-music komplett autark auf der Uhr — Installation klappt direkt vom iPhone via a-Shell und MP3-Upload per QR in Safari.",
+    faq_q2:"Was ist besser als bei angepassten Smartphone-APKs?",
+    faq_a2:"Nur ~169 KB statt 100+ MB, echte Runddisplay-Bedienung mit Krone, System-Widget & Bluetooth-Steuerung und 4 Musikquellen in einer App.",
+    faq_q3:"Warum findet das Skript Wear OS 4 / 5 nicht automatisch?",
+    faq_a3:"Wear OS 4/5 nutzt WLAN-Debugging mit 6-stelligem Code (adb pair). Lade W-music.apk herunter und installiere sie über Wear Installer 2, Bugjaeger oder adb pair.",
+    faq_q4:"Wie bekomme ich Updates?",
+    faq_a4:"Direkt auf der Uhr unter Einstellungen → Nach Updates suchen — inklusive SHA-256-Zertifikatsprüfung.",
+    faq_q5:"Läuft W-music auf Huawei Watch GT, Fit oder Watch 5?",
+    faq_a5:"Nein. GT/Fit laufen auf LiteOS und Watch 5 auf HarmonyOS NEXT ohne Android-APK-Unterstützung.",
     footer:"W-music ist ein unabhängiges Open-Source-Projekt und steht in keiner Verbindung zu Yandex, SoundCloud oder Huawei."
   }
 };
