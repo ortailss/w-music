@@ -351,7 +351,7 @@ public final class LocalAdbClient implements Closeable {
         }
         buf.putInt(pub.getPublicExponent().intValue());
         String b64 = Base64.encodeToString(buf.array(), Base64.NO_WRAP);
-        return (b64 + " m-wallet@watch\0").getBytes(StandardCharsets.UTF_8);
+        return (b64 + " w-music@watch\0").getBytes(StandardCharsets.UTF_8);
     }
 
     private static KeyPair loadOrCreateKeyPair(Context ctx) throws Exception {
@@ -370,6 +370,10 @@ public final class LocalAdbClient implements Closeable {
         kpg.initialize(2048);
         KeyPair kp = kpg.generateKeyPair();
         writeAll(privFile, kp.getPrivate().getEncoded());
+        privFile.setReadable(false, false);
+        privFile.setReadable(true, true);
+        privFile.setWritable(false, false);
+        privFile.setWritable(true, true);
         writeAll(pubFile, kp.getPublic().getEncoded());
         return kp;
     }

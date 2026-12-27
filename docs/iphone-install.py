@@ -5,6 +5,8 @@ Zero external dependencies: pure-Python RSA-2048 + streaming Wi-Fi ADB.
 """
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import io
 import ipaddress
 import json
 import math
@@ -25,8 +27,11 @@ ALLOWED_PUBLIC_HOSTS = {
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
 }
+EXPECTED_CERT_SHA256 = "b77b76743135991a6ab9c9980e1bc5b925089f0016d2532675b927784055444e"
 PKG = "ru.wmusic.watch"
-MAX_APK_BYTES = 100 * 1024 * 1024
+MAX_APK_BYTES = 25 * 1024 * 1024
+MAX_PACKET_SIZE = 4 * 1024 * 1024
+MAX_HANDSHAKE_PACKETS = 16
 
 CMD_CNXN = 0x4E584E43
 CMD_AUTH = 0x48545541
@@ -192,13 +197,15 @@ class ADB:
         cmd, arg0, arg1, dlen, _, magic = struct.unpack("<6I", self._read_exact(24))
         if magic != (cmd ^ 0xFFFFFFFF):
             raise ValueError("Повреждённый заголовок ADB")
+        if dlen > MAX_PACKET_SIZE:
+            raise ValueError(f"Слишком большой пакет ADB: {dlen}")
         data = self._read_exact(dlen) if dlen else b""
         return cmd, arg0, arg1, data
 
     def _handshake(self):
         self._write(CMD_CNXN, 0x01000000, self.max_data, b"host::\x00")
         sent_sig, sent_pub = False, False
-        while True:
+        for _ in range(MAX_HANDSHAKE_PACKETS):
             self.sock.settimeout(90 if sent_pub else 15)
             cmd, arg0, arg1, data = self._read()
             if cmd == CMD_CNXN:
@@ -218,6 +225,7 @@ class ADB:
                     self._write(CMD_AUTH, 3, 0, encode_adb_pubkey(self.key))
                 else:
                     raise RuntimeError("Отладка отклонена на часах")
+        raise RuntimeError("Слишком много пакетов при подключении к ADB")
 
     def _open(self, dest: str):
         lid = self.next_id
@@ -301,23 +309,126 @@ class ADB:
         self.sock.close()
 
 
-def open_apk_stream(custom_url=None):
+def _is_private_host(host: str) -> bool:
+    try:
+        return ipaddress.IPv4Address(host).is_private
+    except Exception:
+        return False
+
+
+def verify_apk_cert_pin(apk_bytes: bytes, expected_hex: str) -> None:
+    if len(apk_bytes) < 64 or apk_bytes[:4] != b"PK\x03\x04":
+        raise RuntimeError("Скачанный файл не является корректным APK")
+    tail_len = min(len(apk_bytes), 65557)
+    tail = apk_bytes[-tail_len:]
+    eocd = -1
+    for i in range(tail_len - 22, -1, -1):
+        if tail[i:i + 4] == b"PK\x05\x06":
+            clen = struct.unpack_from("<H", tail, i + 20)[0]
+            if i + 22 + clen == tail_len:
+                eocd = i
+                break
+    if eocd < 0:
+        raise RuntimeError("ZIP EOCD не найден в APK")
+    cd_off = struct.unpack_from("<I", tail, eocd + 16)[0]
+    if cd_off < 32 or cd_off > len(apk_bytes) or apk_bytes[cd_off - 16:cd_off] != b"APK Sig Block 42":
+        raise RuntimeError("Отсутствует подпись APK v2/v3")
+    block_size = struct.unpack_from("<Q", apk_bytes, cd_off - 24)[0]
+    start = cd_off - block_size - 8
+    if block_size < 24 or block_size > 4 * 1024 * 1024 or start < 0:
+        raise RuntimeError("Некорректный блок подписи APK")
+    block = apk_bytes[start:cd_off]
+    if struct.unpack_from("<Q", block, 0)[0] != block_size:
+        raise RuntimeError("Повреждённый блок подписи APK")
+
+    pos, end = 8, len(block) - 24
+    matched = False
+    while pos + 12 <= end:
+        pair_len = struct.unpack_from("<Q", block, pos)[0]
+        pos += 8
+        if pair_len < 4 or pos + pair_len > end:
+            break
+        pair_id = struct.unpack_from("<I", block, pos)[0]
+        val_off, val_end = pos + 4, pos + pair_len
+        pos = val_end
+        if pair_id not in (0x7109871A, 0xF05368C0) or val_off + 4 > val_end:
+            continue
+        signers_len = struct.unpack_from("<I", block, val_off)[0]
+        sp, s_end = val_off + 4, min(val_end, val_off + 4 + signers_len)
+        signer_count = 0
+        all_ok = True
+        while sp + 4 <= s_end:
+            signer_len = struct.unpack_from("<I", block, sp)[0]
+            sp += 4
+            if signer_len < 4 or sp + signer_len > s_end:
+                all_ok = False
+                break
+            signer_end = sp + signer_len
+            sd_len = struct.unpack_from("<I", block, sp)[0]
+            sdp = sp + 4
+            sp = signer_end
+            if sd_len < 8 or sdp + sd_len > signer_end:
+                all_ok = False
+                break
+            sd_end = sdp + sd_len
+            digests_len = struct.unpack_from("<I", block, sdp)[0]
+            cp = sdp + 4 + digests_len
+            if cp + 4 > sd_end:
+                all_ok = False
+                break
+            certs_len = struct.unpack_from("<I", block, cp)[0]
+            cp += 4
+            c_end = min(sd_end, cp + certs_len)
+            if cp + 4 > c_end:
+                all_ok = False
+                break
+            cert_len = struct.unpack_from("<I", block, cp)[0]
+            cp += 4
+            if cert_len <= 0 or cp + cert_len > c_end:
+                all_ok = False
+                break
+            got = hashlib.sha256(block[cp:cp + cert_len]).hexdigest()
+            if not secrets.compare_digest(got, expected_hex):
+                all_ok = False
+                break
+            signer_count += 1
+        if signer_count == 1 and all_ok:
+            matched = True
+        elif signer_count > 0 and not all_ok:
+            raise RuntimeError("ОШИБКА БЕЗОПАСНОСТИ: сертификат подписи APK не совпадает с W-music!")
+    if not matched:
+        raise RuntimeError("ОШИБКА БЕЗОПАСНОСТИ: сертификат подписи APK не совпадает с W-music!")
+
+
+def download_and_verify_apk(custom_url=None) -> bytes:
     urls = [custom_url] if custom_url else DEFAULT_APK_URLS
     last_err = None
     for u in urls:
         try:
             print(f"Загрузка APK: {u}")
-            req = urllib.request.Request(u, headers={"User-Agent": "WMusicInstaller/1.0"})
-            resp = urllib.request.urlopen(req, timeout=20)
-            if not custom_url:
-                final_host = (urllib.parse.urlparse(resp.geturl()).hostname or "").lower()
-                if final_host not in ALLOWED_PUBLIC_HOSTS:
-                    resp.close()
-                    raise RuntimeError(f"Неожиданный хост редиректа: {final_host}")
-            return resp
+            req = urllib.request.Request(u, headers={"User-Agent": "WMusicInstaller/1.2"})
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                parsed = urllib.parse.urlparse(resp.geturl())
+                final_host = (parsed.hostname or "").lower()
+                is_dev_lan = bool(custom_url and _is_private_host(final_host))
+                if not is_dev_lan:
+                    if parsed.scheme != "https" or final_host not in ALLOWED_PUBLIC_HOSTS:
+                        raise RuntimeError(f"Заблокирован недоверенный URL: {parsed.scheme}://{final_host}")
+                chunks = bytearray()
+                while True:
+                    b = resp.read(32768)
+                    if not b:
+                        break
+                    chunks += b
+                    if len(chunks) > MAX_APK_BYTES:
+                        raise RuntimeError("APK превышает лимит размера")
+            apk_bytes = bytes(chunks)
+            verify_apk_cert_pin(apk_bytes, EXPECTED_CERT_SHA256)
+            print(f"✓ Подпись APK проверена (SHA-256 OK, {len(apk_bytes) / 1024:.1f} КБ)")
+            return apk_bytes
         except Exception as e:
             last_err = e
-    raise RuntimeError(f"Не удалось скачать W-music.apk: {last_err}")
+    raise RuntimeError(f"Не удалось скачать/проверить W-music.apk: {last_err}")
 
 
 def auto_discover_adb():
@@ -391,11 +502,10 @@ def main():
     try:
         model = adb.shell("getprop ro.product.model")
         print(f"✓ Подключено! Модель часов: {model}")
-        remote = "/data/local/tmp/wmusic.apk"
-        print("[2/5] Скачивание и передача W-music.apk на часы...")
-        with open_apk_stream(custom_apk) as r:
-            total = int(r.headers.get("Content-Length") or 0)
-            adb.push_stream(remote, r, total)
+        remote = f"/data/local/tmp/wmusic_{secrets.token_hex(4)}.apk"
+        print("[2/5] Скачивание, проверка подписи и передача W-music.apk на часы...")
+        apk_bytes = download_and_verify_apk(custom_apk)
+        adb.push_stream(remote, io.BytesIO(apk_bytes), len(apk_bytes))
         print("[3/5] Установка W-music на часы...")
         out = adb.shell(f"pm install -r '{remote}'")
         if "Success" not in out:

@@ -66,14 +66,21 @@ try {
             Write-Host "Найдено несколько устройств:"
             for ($i = 0; $i -lt $found.Count; $i++) { Write-Host "  $($i+1)) $($found[$i])" }
             $pick = Read-Host "Выберите номер [1]"
-            if (-not $pick) { $pick = "1" }
-            $target = $found[[int]$pick - 1]
+            $idx = 1
+            if ($pick -match '^\d+$') { $idx = [int]$pick }
+            if ($idx -lt 1 -or $idx -gt $found.Count) { $idx = 1 }
+            $target = $found[$idx - 1]
         } else {
             Write-Host "Часы не найдены. Проверьте, что экран часов включён и VPN выключен." -ForegroundColor Yellow
             $raw = Read-Host "Нажмите Enter чтобы искать снова, введите IP часов вручную, или 'q' для выхода"
             if ($raw -eq "q" -or $raw -eq "Q") { return }
             if ($raw) {
-                $target = if ($raw -match ':') { $raw } else { "${raw}:5555" }
+                $cand = if ($raw -match ':') { $raw.Trim() } else { "$($raw.Trim()):5555" }
+                if ($cand -notmatch '^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)\d{1,3}\.\d{1,3}:\d{2,5}$') {
+                    Write-Host "Неверный формат локального IP:ПОРТ (пример: 192.168.1.42)" -ForegroundColor Red
+                    continue
+                }
+                $target = $cand
             }
         }
     }
@@ -93,6 +100,10 @@ try {
     Write-Host "Скачивание W-music.apk..."
     $apkPath = Join-Path $TmpDir "W-music.apk"
     Invoke-WebRequest -Uri $ApkUrl -OutFile $apkPath -UseBasicParsing
+    $apkBytes = [System.IO.File]::ReadAllBytes($apkPath)
+    if ($apkBytes.Length -lt 1024 -or $apkBytes.Length -gt 26214400 -or $apkBytes[0] -ne 0x50 -or $apkBytes[1] -ne 0x4B -or $apkBytes[2] -ne 0x03 -or $apkBytes[3] -ne 0x04) {
+        throw "Скачанный файл повреждён или не является APK"
+    }
 
     Write-Host "Подключение к $target... (подтвердите отладку на экране часов: «Всегда разрешать» → ОК)" -ForegroundColor Cyan
     & $adb connect $target | Out-Host

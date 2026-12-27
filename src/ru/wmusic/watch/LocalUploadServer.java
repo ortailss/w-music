@@ -27,8 +27,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Hardened embedded Wi-Fi music transfer HTTP server for uploading local MP3/M4A/WAV/OGG/FLAC
@@ -76,7 +79,7 @@ public final class LocalUploadServer {
             throw new IOException("Подключите часы к Wi-Fi");
         }
         boundIp = ip;
-        sessionToken = randomToken(8);
+        sessionToken = randomToken(16);
         try {
             serverSocket = new ServerSocket(8090);
         } catch (IOException e) {
@@ -88,7 +91,7 @@ public final class LocalUploadServer {
         running = true;
         lastActivityMs = System.currentTimeMillis();
         serverSocket.setSoTimeout(30_000); // Wake every 30s to check 10-min idle auto-stop
-        workers = Executors.newFixedThreadPool(2);
+        workers = new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8));
         acceptThread = new Thread(this::acceptLoop, "WMusicUploadAccept");
         acceptThread.setDaemon(true);
         acceptThread.start();
@@ -144,7 +147,11 @@ public final class LocalUploadServer {
                 }
                 ExecutorService pool = workers;
                 if (pool != null) {
-                    pool.execute(() -> handleClient(s));
+                    try {
+                        pool.execute(() -> handleClient(s));
+                    } catch (RejectedExecutionException ree) {
+                        s.close();
+                    }
                 } else {
                     s.close();
                 }
@@ -187,8 +194,23 @@ public final class LocalUploadServer {
                 parseQuery(fullPath.substring(qIdx + 1), query);
             }
 
-            String tok = query.get("t");
-            if (tok == null) tok = headers.get("x-upload-token");
+            // Defense against DNS rebinding: Host header must match watch IP:port (or loopback)
+            String hostHdr = headers.get("host");
+            if (hostHdr != null && !isAllowedHostHeader(hostHdr)) {
+                sendText(out, 403, "Forbidden", "text/plain; charset=utf-8", "Forbidden Host");
+                return;
+            }
+            // Defense against cross-origin POST/CSRF
+            if ("POST".equals(method)) {
+                String origin = headers.get("origin");
+                if (origin != null && !isAllowedOrigin(origin)) {
+                    sendText(out, 403, "Forbidden", "text/plain; charset=utf-8", "Forbidden Origin");
+                    return;
+                }
+            }
+
+            String tok = headers.get("x-upload-token");
+            if (tok == null) tok = query.get("t");
             if (!constantTimeEquals(sessionToken, tok)) {
                 sendText(out, 403, "Forbidden", "text/plain; charset=utf-8", "Неверный токен. Отсканируйте QR с экрана часов.");
                 return;
@@ -241,7 +263,10 @@ public final class LocalUploadServer {
                     JSONObject j = new JSONObject(body);
                     String ver = subsonic.pingAndSave(j.optString("url"), j.optString("user"), j.optString("pass"));
                     if (listener != null) listener.onFilesChanged("Navidrome OK (" + ver + ")");
-                    sendText(out, 200, "OK", "application/json; charset=utf-8", "{\"ok\":true,\"version\":\"" + ver + "\"}");
+                    JSONObject okJson = new JSONObject();
+                    okJson.put("ok", true);
+                    okJson.put("version", ver);
+                    sendText(out, 200, "OK", "application/json; charset=utf-8", okJson.toString());
                 } catch (Throwable t) {
                     sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
                 }
@@ -256,7 +281,10 @@ public final class LocalUploadServer {
                     JSONObject j = new JSONObject(body);
                     String uname = soundCloud.connectProfile(j.optString("profile"));
                     if (listener != null) listener.onFilesChanged("SoundCloud: " + uname);
-                    sendText(out, 200, "OK", "application/json; charset=utf-8", "{\"ok\":true,\"user\":\"" + uname + "\"}");
+                    JSONObject okJson = new JSONObject();
+                    okJson.put("ok", true);
+                    okJson.put("user", uname);
+                    sendText(out, 200, "OK", "application/json; charset=utf-8", okJson.toString());
                 } catch (Throwable t) {
                     sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
                 }
@@ -311,6 +339,22 @@ public final class LocalUploadServer {
 
     private static long parseLong(String s, long def) {
         try { return s != null ? Long.parseLong(s.trim()) : def; } catch (Throwable t) { return def; }
+    }
+
+    private boolean isAllowedHostHeader(String hostHdr) {
+        String h = hostHdr.trim().toLowerCase(Locale.US);
+        String ipPort = (boundIp + ":" + port).toLowerCase(Locale.US);
+        return h.equals(ipPort)
+                || h.equals(boundIp.toLowerCase(Locale.US))
+                || h.equals("127.0.0.1:" + port)
+                || h.equals("localhost:" + port);
+    }
+
+    private boolean isAllowedOrigin(String origin) {
+        String o = origin.trim().toLowerCase(Locale.US);
+        return o.equals(("http://" + boundIp + ":" + port).toLowerCase(Locale.US))
+                || o.equals("http://127.0.0.1:" + port)
+                || o.equals("http://localhost:" + port);
     }
 
     private static boolean constantTimeEquals(String a, String b) {
@@ -463,30 +507,30 @@ public final class LocalUploadServer {
                 + "<input type='text' id='scProf' placeholder='https://soundcloud.com/username'/>"
                 + "<button class='btn' onclick='saveSC()'>Connect SoundCloud</button><div id='scSt' class='st'></div></div>"
                 + "</div><script>"
-                + "const T='" + token + "';"
+                + "const T='" + token + "';const H={'X-Upload-Token':T};"
                 + "const st=document.getElementById('status'),bar=document.getElementById('bar'),fill=document.getElementById('fill');"
-                + "async function refresh(){const r=await fetch('/api/list?t='+T);const j=await r.json();"
+                + "async function refresh(){const r=await fetch('/api/list',{headers:H});const j=await r.json();"
                 + "document.getElementById('free').textContent='Free: '+j.freeMb+' MB • Files: '+j.files.length;"
-                + "const el=document.getElementById('list');el.innerHTML='';"
+                + "const el=document.getElementById('list');el.textContent='';"
                 + "j.files.forEach(f=>{const d=document.createElement('div');d.className='item';"
                 + "const left=document.createElement('div');left.style.minWidth='0';"
                 + "const n=document.createElement('div');n.className='name';n.textContent=f.name;"
                 + "const m=document.createElement('div');m.className='meta';m.textContent=(f.bytes/1048576).toFixed(1)+' MB';"
                 + "left.appendChild(n);left.appendChild(m);"
                 + "const b=document.createElement('button');b.className='del';b.textContent='Delete';"
-                + "b.onclick=async()=>{await fetch('/api/delete?t='+T+'&name='+encodeURIComponent(f.name),{method:'POST'});refresh();};"
+                + "b.onclick=async()=>{await fetch('/api/delete?name='+encodeURIComponent(f.name),{method:'POST',headers:H});refresh();};"
                 + "d.appendChild(left);d.appendChild(b);el.appendChild(d);});}"
                 + "async function uploadFiles(files){if(!files||!files.length)return;bar.style.display='block';let ok=0;"
                 + "for(let i=0;i<files.length;i++){const f=files[i];st.textContent='Uploading '+(i+1)+'/'+files.length+': '+f.name;"
                 + "fill.style.width=Math.round((i/files.length)*100)+'%';"
-                + "const r=await fetch('/api/upload?t='+T+'&name='+encodeURIComponent(f.name),{method:'POST',body:f});"
+                + "const r=await fetch('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',headers:H,body:f});"
                 + "if(r.ok)ok++;else st.textContent='Error ('+f.name+'): '+await r.text();}"
                 + "fill.style.width='100%';st.textContent='Done! Uploaded: '+ok+'/'+files.length;setTimeout(()=>bar.style.display='none',1200);refresh();}"
                 + "async function saveSubsonic(){const o=document.getElementById('subSt');o.textContent='Checking...';"
-                + "const r=await fetch('/api/subsonic?t='+T,{method:'POST',body:JSON.stringify({url:subUrl.value,user:subUser.value,pass:subPass.value})});"
+                + "const r=await fetch('/api/subsonic',{method:'POST',headers:H,body:JSON.stringify({url:subUrl.value,user:subUser.value,pass:subPass.value})});"
                 + "o.textContent=r.ok?'✓ Connected! Check your watch.':'Error: '+await r.text();}"
                 + "async function saveSC(){const o=document.getElementById('scSt');o.textContent='Checking...';"
-                + "const r=await fetch('/api/soundcloud?t='+T,{method:'POST',body:JSON.stringify({profile:scProf.value})});"
+                + "const r=await fetch('/api/soundcloud',{method:'POST',headers:H,body:JSON.stringify({profile:scProf.value})});"
                 + "o.textContent=r.ok?'✓ Connected! Check your watch.':'Error: '+await r.text();}"
                 + "document.getElementById('pick').onchange=e=>{uploadFiles(e.target.files);e.target.value='';};"
                 + "const drop=document.getElementById('drop');"

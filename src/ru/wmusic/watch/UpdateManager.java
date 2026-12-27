@@ -22,10 +22,12 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * In-app self-updater for W-music directly from GitHub Releases.
@@ -37,6 +39,7 @@ public final class UpdateManager {
     private static final String REPO = "ortailss/w-music";
     private static final String LATEST_URL = "https://github.com/" + REPO + "/releases/latest";
     private static final long MAX_APK_BYTES = 25L * 1024 * 1024;
+    private static final Pattern SAFE_TAG_RE = Pattern.compile("^v?[0-9]+\\.[0-9]+\\.[0-9]+([.-][A-Za-z0-9]{1,16})?$");
     private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(
             "github.com",
             "objects.githubusercontent.com",
@@ -78,6 +81,9 @@ public final class UpdateManager {
 
         if ((code == 301 || code == 302) && loc != null && loc.contains("/releases/tag/")) {
             String tag = loc.substring(loc.lastIndexOf('/') + 1).trim();
+            if (!SAFE_TAG_RE.matcher(tag).matches()) {
+                throw new SecurityException("Invalid release tag: " + tag);
+            }
             String cleanLatest = tag.startsWith("v") ? tag.substring(1) : tag;
             String apkUrl = "https://github.com/" + REPO + "/releases/download/" + tag + "/W-music.apk";
             boolean newer = compareVersions(cleanLatest, curVer) > 0;
@@ -245,6 +251,7 @@ public final class UpdateManager {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         int pos = 8;
         int end = block.length - 24;
+        boolean matchedScheme = false;
         while (pos + 12 <= end) {
             long pairLenL = bb.getLong(pos);
             pos += 8;
@@ -259,36 +266,46 @@ public final class UpdateManager {
             int signersLen = bb.getInt(valOff);
             int sp = valOff + 4;
             int sEnd = Math.min(valEnd, sp + signersLen);
+            int signerCount = 0;
+            boolean schemeAllMatch = true;
             while (sp + 4 <= sEnd) {
                 int signerLen = bb.getInt(sp);
                 sp += 4;
-                if (signerLen < 4 || sp + signerLen > sEnd) break;
+                if (signerLen < 4 || sp + signerLen > sEnd) { schemeAllMatch = false; break; }
                 int signerEnd = sp + signerLen;
                 int sdLen = bb.getInt(sp);
                 int sdp = sp + 4;
                 sp = signerEnd;
-                if (sdLen < 8 || sdp + sdLen > signerEnd) continue;
+                if (sdLen < 8 || sdp + sdLen > signerEnd) { schemeAllMatch = false; break; }
                 int sdEnd = sdp + sdLen;
                 int digestsLen = bb.getInt(sdp);
                 int cp = sdp + 4 + digestsLen;
-                if (digestsLen < 0 || cp + 4 > sdEnd) continue;
+                if (digestsLen < 0 || cp + 4 > sdEnd) { schemeAllMatch = false; break; }
                 int certsLen = bb.getInt(cp);
                 cp += 4;
                 int cEnd = Math.min(sdEnd, cp + certsLen);
-                while (cp + 4 <= cEnd) {
-                    int certLen = bb.getInt(cp);
-                    cp += 4;
-                    if (certLen <= 0 || cp + certLen > cEnd) break;
-                    md.reset();
-                    md.update(block, cp, certLen);
-                    if (MessageDigest.isEqual(expectedSha256, md.digest())) {
-                        return;
-                    }
-                    cp += certLen;
+                if (cp + 4 > cEnd) { schemeAllMatch = false; break; }
+                int certLen = bb.getInt(cp);
+                cp += 4;
+                if (certLen <= 0 || cp + certLen > cEnd) { schemeAllMatch = false; break; }
+                // Require the primary (first) signer certificate to match our pinned SHA-256
+                md.reset();
+                md.update(block, cp, certLen);
+                if (!MessageDigest.isEqual(expectedSha256, md.digest())) {
+                    schemeAllMatch = false;
+                    break;
                 }
+                signerCount++;
+            }
+            if (signerCount == 1 && schemeAllMatch) {
+                matchedScheme = true;
+            } else if (signerCount > 0 && !schemeAllMatch) {
+                throw new SecurityException("APK signing certificate mismatch!");
             }
         }
-        throw new SecurityException("APK signing certificate mismatch!");
+        if (!matchedScheme) {
+            throw new SecurityException("APK signing certificate mismatch!");
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -340,26 +357,33 @@ public final class UpdateManager {
 
     private static void installViaLocalAdb(Context ctx, File apkFile, StatusCallback cb) throws Exception {
         cb.onStatus(L10n.t("upd_adb_connect"));
-        String remotePath = "/data/local/tmp/wmusic_upd.apk";
+        byte[] rnd = new byte[6];
+        new SecureRandom().nextBytes(rnd);
+        StringBuilder hex = new StringBuilder(12);
+        for (byte b : rnd) hex.append(String.format(Locale.US, "%02x", b & 0xff));
+        String remotePath = "/data/local/tmp/wmusic_upd_" + hex + ".apk";
         try (LocalAdbClient adb = LocalAdbClient.connectLocal(ctx, cb::onStatus)) {
-            try (InputStream in = new FileInputStream(apkFile)) {
-                adb.pushStream(remotePath, in, apkFile.length(), MAX_APK_BYTES, (loaded, tot) -> {});
-            }
-            cb.onStatus(L10n.t("upd_installing"));
-            String out = adb.shell("pm install -r '" + remotePath + "'");
-            if (out == null || !out.contains("Success")) {
-                try {
-                    adb.shell("pm disable-user --user 0 com.android.packageinstaller");
-                    out = adb.shell("pm install -r '" + remotePath + "'");
-                } finally {
-                    try { adb.shell("pm enable com.android.packageinstaller"); } catch (Throwable ignored) {}
+            try {
+                try (InputStream in = new FileInputStream(apkFile)) {
+                    adb.pushStream(remotePath, in, apkFile.length(), MAX_APK_BYTES, (loaded, tot) -> {});
                 }
+                cb.onStatus(L10n.t("upd_installing"));
+                String out = adb.shell("pm install -r '" + remotePath + "'");
+                if (out == null || !out.contains("Success")) {
+                    try {
+                        adb.shell("pm disable-user --user 0 com.android.packageinstaller");
+                        out = adb.shell("pm install -r '" + remotePath + "'");
+                    } finally {
+                        try { adb.shell("pm enable com.android.packageinstaller"); } catch (Throwable ignored) {}
+                    }
+                }
+                if (out == null || !out.contains("Success")) {
+                    throw new Exception("pm install failed: " + out);
+                }
+                cb.onStatus("✓ Updated!");
+            } finally {
+                try { adb.shell("rm -f '" + remotePath + "'"); } catch (Throwable ignored) {}
             }
-            try { adb.shell("rm -f '" + remotePath + "'"); } catch (Throwable ignored) {}
-            if (out == null || !out.contains("Success")) {
-                throw new Exception("pm install failed: " + out);
-            }
-            cb.onStatus("✓ Updated!");
         }
     }
 

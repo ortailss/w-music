@@ -30,6 +30,8 @@ public final class SoundCloudApi {
     private static final String KEY_CLIENT_ID = "client_id";
 
     private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36";
+    private static final long MAX_TRACK_BYTES = 80L * 1024 * 1024;
+    private static final int MAX_HTTP_TEXT_BYTES = 4 * 1024 * 1024;
     private static final Pattern JS_ASSET_RE = Pattern.compile("src=\"(https://a-v2\\.sndcdn\\.com/assets/[^\"]+\\.js)\"");
     private static final Pattern CLIENT_ID_RE = Pattern.compile("client_id\\s*[:=]\\s*\"([A-Za-z0-9]{24,40})\"");
 
@@ -165,13 +167,23 @@ public final class SoundCloudApi {
         if (transcodingUrl == null || transcodingUrl.isEmpty()) {
             throw new Exception("No progressive MP3 stream for track " + track.id);
         }
+        URL tUrl = new URL(transcodingUrl);
+        if (!"https".equalsIgnoreCase(tUrl.getProtocol())
+                || tUrl.getHost() == null
+                || !tUrl.getHost().toLowerCase(java.util.Locale.US).endsWith("soundcloud.com")) {
+            throw new SecurityException("Untrusted SoundCloud transcoding URL");
+        }
         String sep = transcodingUrl.contains("?") ? "&" : "?";
         JSONObject streamMeta = apiGet(transcodingUrl + sep + "client_id=" + enc(cid));
         String directUrl = streamMeta.optString("url", "");
         if (directUrl.isEmpty()) throw new Exception("Empty SoundCloud stream URL");
+        URL dUrl = new URL(directUrl);
+        if (!"https".equalsIgnoreCase(dUrl.getProtocol())) {
+            throw new SecurityException("Non-HTTPS SoundCloud stream blocked");
+        }
 
         File tmp = new File(destFile.getParentFile(), destFile.getName() + "." + System.nanoTime() + ".tmp");
-        HttpURLConnection c = (HttpURLConnection) new URL(directUrl).openConnection();
+        HttpURLConnection c = (HttpURLConnection) dUrl.openConnection();
         c.setConnectTimeout(10_000);
         c.setReadTimeout(25_000);
         c.setRequestProperty("User-Agent", UA);
@@ -181,6 +193,10 @@ public final class SoundCloudApi {
             throw new Exception("SC Download HTTP " + code);
         }
         long total = c.getContentLengthLong();
+        if (total > MAX_TRACK_BYTES) {
+            c.disconnect();
+            throw new Exception("Track exceeds 80 MB limit");
+        }
         long read = 0L;
         int lastPct = -1;
         try (InputStream is = c.getInputStream(); FileOutputStream fos = new FileOutputStream(tmp)) {
@@ -192,8 +208,12 @@ public final class SoundCloudApi {
                     tmp.delete();
                     return false;
                 }
-                fos.write(buf, 0, r);
                 read += r;
+                if (read > MAX_TRACK_BYTES) {
+                    try { c.disconnect(); } catch (Throwable ignored) {}
+                    throw new Exception("Track exceeds 80 MB limit");
+                }
+                fos.write(buf, 0, r);
                 if (ctrl != null && ctrl.shouldYield()) {
                     try { Thread.sleep(120L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
                 }
@@ -304,7 +324,16 @@ public final class SoundCloudApi {
         if (is != null) {
             byte[] buf = new byte[8192];
             int r;
-            while ((r = is.read(buf)) != -1) baos.write(buf, 0, r);
+            int totalRead = 0;
+            while ((r = is.read(buf)) != -1) {
+                totalRead += r;
+                if (totalRead > MAX_HTTP_TEXT_BYTES) {
+                    is.close();
+                    c.disconnect();
+                    throw new Exception("SC response too large");
+                }
+                baos.write(buf, 0, r);
+            }
             is.close();
         }
         c.disconnect();

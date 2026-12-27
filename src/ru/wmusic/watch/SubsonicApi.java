@@ -29,6 +29,7 @@ public final class SubsonicApi {
     private static final String KEY_URL = "server_url";
     private static final String KEY_USER = "username";
     private static final String KEY_PASS = "password";
+    private static final long MAX_TRACK_BYTES = 100L * 1024 * 1024;
 
     private final SharedPreferences sp;
 
@@ -61,13 +62,25 @@ public final class SubsonicApi {
     public String pingAndSave(String serverUrl, String user, String pass) throws Exception {
         String clean = serverUrl == null ? "" : serverUrl.trim();
         while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
-        if (!clean.startsWith("https://") && !clean.startsWith("http://")) {
+        if (clean.isEmpty()) throw new IllegalArgumentException("Empty server URL");
+        if (!clean.contains("://")) {
             clean = "https://" + clean;
         }
-        JSONObject res = callWithCreds(clean, user.trim(), pass, "ping", "");
+        URL parsed = new URL(clean);
+        String proto = parsed.getProtocol();
+        if (!"http".equalsIgnoreCase(proto) && !"https".equalsIgnoreCase(proto)) {
+            throw new SecurityException("Only http:// or https:// servers allowed");
+        }
+        if (parsed.getHost() == null || parsed.getHost().isEmpty()) {
+            throw new IllegalArgumentException("Invalid server host");
+        }
+        if (parsed.getUserInfo() != null) {
+            throw new SecurityException("Do not embed credentials in server URL");
+        }
+        JSONObject res = callWithCreds(clean, user == null ? "" : user.trim(), pass == null ? "" : pass, "ping", "");
         String ver = res.optString("serverVersion", res.optString("version", "OK"));
         saveConfig(clean, user, pass);
-        DiagLog.i("SUBSONIC", "ping OK server=" + clean + " ver=" + ver);
+        DiagLog.i("SUBSONIC", "ping OK host=" + parsed.getHost() + " ver=" + ver);
         return ver;
     }
 
@@ -135,6 +148,10 @@ public final class SubsonicApi {
             throw new Exception("Subsonic HTTP " + code);
         }
         long total = c.getContentLengthLong();
+        if (total > MAX_TRACK_BYTES) {
+            c.disconnect();
+            throw new Exception("Track exceeds 100 MB limit");
+        }
         long read = 0L;
         int lastPct = -1;
         try (InputStream is = c.getInputStream(); FileOutputStream fos = new FileOutputStream(tmp)) {
@@ -146,8 +163,12 @@ public final class SubsonicApi {
                     tmp.delete();
                     return false;
                 }
-                fos.write(buf, 0, r);
                 read += r;
+                if (read > MAX_TRACK_BYTES) {
+                    try { c.disconnect(); } catch (Throwable ignored) {}
+                    throw new Exception("Track exceeds 100 MB limit");
+                }
+                fos.write(buf, 0, r);
                 if (ctrl != null && ctrl.shouldYield()) {
                     try { Thread.sleep(120L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
                 }

@@ -44,9 +44,15 @@ case "$TARGET" in
   *:*) ;;
   *) TARGET="$TARGET:5555" ;;
 esac
+printf '%s' "$TARGET" | grep -Eq '^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)[0-9]{1,3}\.[0-9]{1,3}:[0-9]{2,5}$' || {
+  echo "Ошибка: разрешены только локальные IPv4 адреса (например 192.168.1.121)" >&2
+  exit 1
+}
 
 echo "Скачивание W-music.apk..."
 curl -fsSL "$APK_URL" -o "$TMP_DIR/W-music.apk"
+MAGIC="$(od -An -tx1 -N4 "$TMP_DIR/W-music.apk" | tr -d ' \n')"
+[ "$MAGIC" = "504b0304" ] || { echo "Ошибка: скачанный файл не является корректным APK" >&2; exit 1; }
 
 echo "Подключение к $TARGET (подтвердите отладку на экране часов)..."
 "$ADB" connect "$TARGET"
