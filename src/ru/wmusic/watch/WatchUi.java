@@ -212,6 +212,7 @@ public final class WatchUi {
         private float progress = 0f;
         private boolean playing = false;
         private int accentColor = 0xFF2EE58C;
+        private int lastW = 0, lastH = 0, lastGlowColor = 0;
 
         public RingPlayButton(Context ctx, OnClickListener click) {
             super(ctx);
@@ -266,9 +267,15 @@ public final class WatchUi {
             float r = Math.min(w, h) * 0.5f;
             float ringInset = progPaint.getStrokeWidth() * 0.65f + 2f;
 
-            // Subtle ambient glow behind play button
-            glowPaint.setShader(new RadialGradient(cx, cy, r,
-                    (accentColor & 0x00FFFFFF) | 0x36000000, 0x00000000, Shader.TileMode.CLAMP));
+            // Cached ambient glow behind play button (zero per-frame allocations)
+            int iw = getWidth(), ih = getHeight();
+            if (iw != lastW || ih != lastH || accentColor != lastGlowColor) {
+                lastW = iw;
+                lastH = ih;
+                lastGlowColor = accentColor;
+                glowPaint.setShader(new RadialGradient(cx, cy, r,
+                        (accentColor & 0x00FFFFFF) | 0x36000000, 0x00000000, Shader.TileMode.CLAMP));
+            }
             c.drawCircle(cx, cy, r, glowPaint);
 
             // Outer progress ring around Play/Pause
@@ -340,6 +347,13 @@ public final class WatchUi {
 
         public void cancelPending() {
             h.removeCallbacks(hideTask);
+            animate().cancel();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            cancelPending();
+            super.onDetachedFromWindow();
         }
 
         @Override

@@ -1823,7 +1823,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }
         }
 
-        col.addView(makeMutedNote("W-music v2.0.1"));
+        col.addView(makeMutedNote("W-music v2.0.2"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
@@ -2020,48 +2020,6 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         row.addView(pb, new LinearLayout.LayoutParams(dp(28), dp(28)));
         row.addView(makeMutedNote(text));
         return row;
-    }
-
-    /**
-     * Circular track progress arc drawn around the perimeter of a round watch screen.
-     */
-    private static final class ArcProgressView extends View {
-        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint progPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF oval = new RectF();
-        private float progress = 0f;
-
-        ArcProgressView(Context ctx) {
-            super(ctx);
-            float stroke = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 3f, ctx.getResources().getDisplayMetrics());
-            trackPaint.setStyle(Paint.Style.STROKE);
-            trackPaint.setStrokeWidth(stroke);
-            trackPaint.setColor(0xFF17221E);
-            progPaint.setStyle(Paint.Style.STROKE);
-            progPaint.setStrokeWidth(stroke);
-            progPaint.setStrokeCap(Paint.Cap.ROUND);
-            progPaint.setColor(C_ACCENT);
-        }
-
-        void setProgress(float p) {
-            if (Math.abs(p - progress) > 0.003f) {
-                progress = p;
-                invalidate();
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            float pad = progPaint.getStrokeWidth() * 0.8f;
-            float size = Math.min(getWidth(), getHeight());
-            float dx = (getWidth() - size) * 0.5f;
-            float dy = (getHeight() - size) * 0.5f;
-            oval.set(dx + pad, dy + pad, dx + size - pad, dy + size - pad);
-            c.drawArc(oval, 0f, 360f, false, trackPaint);
-            if (progress > 0.001f) {
-                c.drawArc(oval, -90f, 360f * progress, false, progPaint);
-            }
-        }
     }
 
     private enum IconType { PLAY, PAUSE, PREV, NEXT, MINUS, PLUS, HEART, HEART_OUTLINE, DISLIKE, DOWNLOAD, TRASH }

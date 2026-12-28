@@ -67,6 +67,13 @@ public final class SecurityTest {
         check("subsonic md5 vector", "26719a1196d2a940705a59634eb18eab".equals(
                 SubsonicApi.computeSubsonicToken("sesame", "c19b2d")));
 
+        // 5b. WatchUi source theme colors null-safety & distinct accents
+        check("WatchUi null accent fallback", WatchUi.sourceAccent(null) == 0xFF2EE58C);
+        check("WatchUi distinct source accents",
+                WatchUi.sourceAccent(Track.SOURCE_YANDEX) != WatchUi.sourceAccent(Track.SOURCE_SUBSONIC)
+                && WatchUi.sourceAccent(Track.SOURCE_SOUNDCLOUD) != WatchUi.sourceAccent(Track.SOURCE_LOCAL));
+        check("WatchUi aura color has alpha", ((WatchUi.sourceAuraColor(Track.SOURCE_SUBSONIC) >>> 24) & 0xFF) > 0);
+
         // 6. APK v2/v3 cert pinning (positive + negative cases)
         File realApk = new File(apkPath);
         byte[] realSha = hexToBytes(certHex);

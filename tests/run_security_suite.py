@@ -46,6 +46,7 @@ def run_java_security_tests():
             "src/ru/wmusic/watch/L10n.java",
             "src/ru/wmusic/watch/Track.java",
             "src/ru/wmusic/watch/TrackStore.java",
+            "src/ru/wmusic/watch/WatchUi.java",
             "src/ru/wmusic/watch/YandexAuth.java",
             "src/ru/wmusic/watch/YandexMusicApi.java",
             "src/ru/wmusic/watch/SubsonicApi.java",
@@ -226,10 +227,64 @@ def run_sast_checks():
                         fail(f"SAST hit ({desc}) in {path}")
     ok("Zero dangerous TLS/XSS/eval/innerHTML/secret sinks in src/ and docs/")
 
+    # Built APK permission allowlist & non-debuggable check via aapt2
+    aapt2_list = sorted(
+        os.path.join("/home/orlogic/.local/share/android-sdk/build-tools", d, "aapt2")
+        for d in os.listdir("/home/orlogic/.local/share/android-sdk/build-tools")
+        if os.path.exists(os.path.join("/home/orlogic/.local/share/android-sdk/build-tools", d, "aapt2"))
+    )
+    if not aapt2_list:
+        fail("aapt2 not found in Android SDK")
+    badging = subprocess.run([aapt2_list[-1], "dump", "badging", "W-music.apk"], capture_output=True, text=True)
+    if badging.returncode != 0:
+        fail(f"aapt2 dump badging failed: {badging.stderr}")
+    if "application-debuggable" in badging.stdout:
+        fail("W-music.apk MUST NOT be debuggable!")
+    allowed_perms = {
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.ACCESS_WIFI_STATE",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.WAKE_LOCK",
+        "android.permission.VIBRATE",
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+    }
+    found_perms = set(re.findall(r"uses-permission: name='([^']+)'", badging.stdout))
+    extra_perms = found_perms - allowed_perms
+    if extra_perms:
+        fail(f"Unexpected APK permissions: {extra_perms}")
+    ok(f"W-music.apk non-debuggable & minimal permissions verified ({len(found_perms)} perms)")
+
+    # LocalUploadServer hardening invariants
+    srv_txt = open("src/ru/wmusic/watch/LocalUploadServer.java", encoding="utf-8").read()
+    for inv in (
+        "randomToken(16)",
+        "ArrayBlockingQueue<>(8)",
+        "isAllowedHostHeader",
+        "isAllowedOrigin",
+        "constantTimeEquals",
+        "X-Frame-Options: DENY",
+        "frame-ancestors 'none'",
+    ):
+        if inv not in srv_txt:
+            fail(f"LocalUploadServer missing hardening invariant: {inv}")
+    ok("LocalUploadServer hardening invariants verified (16-char token, Host/Origin, queue cap, CSP)")
+
+    # WatchUi zero per-frame RadialGradient allocation in RingPlayButton + detach cleanup
+    wui_txt = open("src/ru/wmusic/watch/WatchUi.java", encoding="utf-8").read()
+    if "lastGlowColor" not in wui_txt or "onDetachedFromWindow" not in wui_txt:
+        fail("WatchUi missing cached RadialGradient or onDetachedFromWindow cleanup")
+    ok("WatchUi shader caching & lifecycle cleanup verified")
+
 
 def run_web_and_i18n_checks():
     print("\n4) Website & Wi-Fi Companion JS/JSON-LD/i18n Checks")
     html = open("docs/index.html", encoding="utf-8").read()
+    bad_blank = [m.group(0) for m in re.finditer(r'<a\b[^>]*target=[\x27"]_blank[\x27"][^>]*>', html) if "noopener" not in m.group(0)]
+    if bad_blank:
+        fail(f"docs/index.html has target=_blank links missing rel=noopener: {bad_blank}")
+    if "Content-Security-Policy" not in html:
+        fail("docs/index.html missing Content-Security-Policy meta")
     ld = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S).group(1)
     json.loads(ld)
     ok("docs/index.html JSON-LD schema valid")

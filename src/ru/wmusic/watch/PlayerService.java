@@ -910,17 +910,25 @@ public final class PlayerService extends Service {
 
     public void adjustVolume(int delta) {
         if (audioManager == null) return;
-        int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        int cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
-        if (max > 0) {
-            int next = Math.max(0, Math.min(max, cur + (delta > 0 ? 1 : -1)));
-            if (next != cur) {
-                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0);
-                return;
+        try {
+            int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+            if (max > 0) {
+                int next = Math.max(0, Math.min(max, cur + (delta > 0 ? 1 : -1)));
+                if (next != cur) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0);
+                    return;
+                }
             }
+        } catch (SecurityException ignored) {
+            // Some Android 8-10 ROMs throw SecurityException on setStreamVolume under DND; fall back below.
+        } catch (Throwable ignored) {
         }
-        audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC,
-                delta > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, 0);
+        try {
+            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                    delta > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, 0);
+        } catch (Throwable ignored) {
+        }
     }
 
     public int getVolumePercent() {
