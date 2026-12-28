@@ -46,6 +46,7 @@
 - Automated security test suite (`tests/run_security_suite.py` + `tests/SecurityTest.java`) verifies path traversal defense, domain allowlists, cert pinning, and SAST rules.
 - Independent open-source community project; not affiliated with Yandex, SoundCloud, or Huawei.
 
-## Another Open-Source Smartwatch Project by Us
+## Other Open-Source Smartwatch Projects by Us
 
 - **M-Кошелёк (M-Wallet):** https://ortailss.github.io/mir-wallet-hw3/ · GitHub: https://github.com/ortailss/mir-wallet-hw3 — contactless Mir Pay (Мир Пэй) NFC payments + offline loyalty / discount barcodes (30+ Russian retail chains) for **Huawei Watch 3 / 4** (works with both iPhone and Android) and **Wear OS**, with a unified 1-click Wi-Fi installer without Bugjaeger.
+- **A-Camera:** https://ortailss.github.io/a-camera/ · GitHub: https://github.com/ortailss/a-camera — control native iPhone Camera from **Huawei Watch 3 / 4** (HarmonyOS 2–4): live AirPlay viewfinder at home & outdoors via Personal Hotspot, Bluetooth shutter for photo/video/Burst, timer, and floating overlay button over any screen (including workouts) with zero apps installed on iPhone.

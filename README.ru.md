@@ -69,9 +69,10 @@
 
 ---
 
-## Ещё один наш открытый проект для часов
+## Другие наши открытые проекты для часов
 
 - **💳 [M-Кошелёк](https://ortailss.github.io/mir-wallet-hw3/)** ([GitHub](https://github.com/ortailss/mir-wallet-hw3)) — бесконтактная оплата **Mir Pay** (работает с iPhone и Android) + офлайн скидочные карты 30+ сетей РФ на **Huawei Watch 3 / 4** и **Wear OS**.
+- **📷 [A-Camera](https://ortailss.github.io/a-camera/)** ([GitHub](https://github.com/ortailss/a-camera)) — управление родной «Камерой» iPhone с **Huawei Watch 3 / 4** (HarmonyOS 2–4): живой видоискатель AirPlay дома и на улице через Режим модема, Bluetooth-спуск фото/видео/Burst, таймер и плавающая кнопка поверх любых экранов (включая тренировку) с 0 приложений на iPhone.
 
 ---
 

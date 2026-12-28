@@ -479,16 +479,30 @@
     </div>
   </section>
 
-  <!-- CROSS-LINK: M-WALLET -->
-  <section class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;background:linear-gradient(135deg,#111824,#141d2e);margin-bottom:36px">
-    <div style="flex:1 1 320px">
-      <div style="font-size:12px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px" data-i="xlink_eyebrow">Ещё один наш открытый проект для часов</div>
-      <h3 style="margin:0 0 6px;font-size:19px" data-i="xlink_title">💳 M-Кошелёк — оплата Mir Pay и скидочные карты на Huawei Watch 3 / 4 и Wear OS</h3>
-      <p style="margin:0;color:var(--muted);font-size:14px" data-i="xlink_desc">Бесконтактная оплата картами «Мир» (работает и с iPhone, и с Android) + офлайн скидочные карты 30+ сетей РФ прямо на запястье с единым установщиком без Bugjaeger.</p>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;gap:10px">
-      <a class="btn btn-primary" href="https://ortailss.github.io/mir-wallet-hw3/" target="_blank" rel="noopener" data-i="xlink_open">Открыть M-Кошелёк ↗</a>
-      <a class="btn btn-ghost" href="https://github.com/ortailss/mir-wallet-hw3" target="_blank" rel="noopener">GitHub</a>
+  <!-- CROSS-LINKS: OTHER OPEN-SOURCE WATCH PROJECTS -->
+  <section style="margin-bottom:36px">
+    <h2 data-i="xlink_eyebrow">Другие наши открытые проекты для часов</h2>
+    <div class="grid" style="margin-bottom:0">
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;background:linear-gradient(135deg,#111824,#141d2e)">
+        <div>
+          <h3 style="margin:0 0 8px;font-size:18px" data-i="xlink_title">💳 M-Кошелёк — оплата Mir Pay и скидочные карты на Huawei Watch 3 / 4 и Wear OS</h3>
+          <p style="margin:0;color:var(--muted);font-size:14px" data-i="xlink_desc">Бесконтактная оплата картами «Мир» (работает и с iPhone, и с Android) + офлайн скидочные карты 30+ сетей РФ прямо на запястье с единым установщиком без Bugjaeger.</p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px">
+          <a class="btn btn-primary" href="https://ortailss.github.io/mir-wallet-hw3/" target="_blank" rel="noopener" data-i="xlink_open">Открыть M-Кошелёк ↗</a>
+          <a class="btn btn-ghost" href="https://github.com/ortailss/mir-wallet-hw3" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;background:linear-gradient(135deg,#111824,#151c2d)">
+        <div>
+          <h3 style="margin:0 0 8px;font-size:18px" data-i="xlink_cam_title">📷 A-Camera — управление камерой iPhone с Huawei Watch 3 / 4</h3>
+          <p style="margin:0;color:var(--muted);font-size:14px" data-i="xlink_cam_desc">Живой видоискатель AirPlay дома и на улице через Режим модема, Bluetooth-спуск фото/видео/Burst, таймер и плавающая кнопка поверх любых экранов (включая тренировку) с 0 приложений на iPhone.</p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px">
+          <a class="btn btn-primary" href="https://ortailss.github.io/a-camera/" target="_blank" rel="noopener" data-i="xlink_cam_open">Открыть A-Camera ↗</a>
+          <a class="btn btn-ghost" href="https://github.com/ortailss/a-camera" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -497,7 +511,8 @@
       <a href="https://github.com/ortailss/w-music" target="_blank" rel="noopener">GitHub</a> &nbsp;•&nbsp;
       <a href="https://github.com/ortailss/w-music/releases/latest" target="_blank" rel="noopener">Releases</a> &nbsp;•&nbsp;
       <a href="https://github.com/ortailss/w-music/issues" target="_blank" rel="noopener" data-i="issues_link">Вопросы, баги и идеи (Issues) ↗</a> &nbsp;•&nbsp;
-      <a href="https://ortailss.github.io/mir-wallet-hw3/" target="_blank" rel="noopener" data-i="xlink_foot">Оплата Mir Pay на часах: M-Кошелёк ↗</a>
+      <a href="https://ortailss.github.io/mir-wallet-hw3/" target="_blank" rel="noopener" data-i="xlink_foot">M-Кошелёк (Mir Pay) ↗</a> &nbsp;•&nbsp;
+      <a href="https://ortailss.github.io/a-camera/" target="_blank" rel="noopener" data-i="xlink_cam_foot">A-Camera (iPhone Camera) ↗</a>
     </div>
     <span data-i="footer">Авторизация и загрузка треков происходят напрямую с официальных серверов выбранных сервисов по HTTPS.
     W-music — независимый проект с открытым исходным кодом, созданный энтузиастами. Проект не связан с ООО «Яндекс» (Яндекс Музыка), SoundCloud и Huawei; все товарные знаки принадлежат их правообладателям.</span>
@@ -540,11 +555,15 @@ const I18N = {
     sec_2:"Встроенный Wi-Fi сервер работает только на экране загрузки, сам отключается через 10 минут простоя, проверяет Host/Origin и требует 16-символьный одноразовый токен из QR.",
     sec_3:"allowBackup=\"false\" защищает токены от ADB-бэкапа. Весь исходный код открыт на GitHub и собирается чистым Android SDK за 2 секунды.",
     issues_link:"Вопросы, баги и идеи (Issues) ↗",
-    xlink_eyebrow:"Ещё один наш открытый проект для часов",
+    xlink_eyebrow:"Другие наши открытые проекты для часов",
     xlink_title:"💳 M-Кошелёк — оплата Mir Pay и скидочные карты на Huawei Watch 3 / 4 и Wear OS",
     xlink_desc:"Бесконтактная оплата картами «Мир» (работает и с iPhone, и с Android) + офлайн скидочные карты 30+ сетей РФ прямо на запястье с единым установщиком без Bugjaeger.",
     xlink_open:"Открыть M-Кошелёк ↗",
-    xlink_foot:"Оплата Mir Pay на часах: M-Кошелёк ↗",
+    xlink_foot:"M-Кошелёк (Mir Pay) ↗",
+    xlink_cam_title:"📷 A-Camera — управление камерой iPhone с Huawei Watch 3 / 4",
+    xlink_cam_desc:"Живой видоискатель AirPlay дома и на улице через Режим модема, Bluetooth-спуск фото/видео/Burst, таймер и плавающая кнопка поверх любых экранов (включая тренировку) с 0 приложений на iPhone.",
+    xlink_cam_open:"Открыть A-Camera ↗",
+    xlink_cam_foot:"A-Camera (Камера iPhone) ↗",
     wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): сам W-music работает полностью, но эти часы требуют код сопряжения (adb pair) вместо порта 5555 — ставьте W-music.apk через Bugjaeger, WearPlay, Wear Installer 2 или adb pair на ПК.",
     sup_full:"✓ Полная (скрипт в 1 команду)", sup_w45:"✓ Работает (adb pair / Bugjaeger / WearPlay)",
     sec_faq:"Частые вопросы (FAQ)",
@@ -595,11 +614,15 @@ const I18N = {
     sec_2:"Built-in Wi-Fi upload server runs only while open (auto-stops after 10 min idle), verifies Host/Origin headers, requires a 16-char QR token, and blocks path traversal.",
     sec_3:"allowBackup=\"false\" protects tokens from ADB backup extraction. 100% open source and compiles with pure Android SDK in 2 seconds.",
     issues_link:"Feedback, Bugs & Ideas (Issues) ↗",
-    xlink_eyebrow:"Another open-source smartwatch project by us",
+    xlink_eyebrow:"Other open-source smartwatch projects by us",
     xlink_title:"💳 M-Wallet (M-Кошелёк) — Mir Pay & Offline Loyalty Cards for Huawei Watch 3 / 4 & Wear OS",
     xlink_desc:"Contactless Mir Pay NFC payments (works with both iPhone & Android) plus offline loyalty barcodes for 30+ stores right on your wrist.",
     xlink_open:"Open M-Wallet ↗",
-    xlink_foot:"Mir Pay on watches: M-Wallet ↗",
+    xlink_foot:"M-Wallet (Mir Pay) ↗",
+    xlink_cam_title:"📷 A-Camera — Native iPhone Camera Control from Huawei Watch 3 / 4",
+    xlink_cam_desc:"Live AirPlay viewfinder at home or outdoors via Personal Hotspot, Bluetooth shutter for photo/video/Burst, timer, and floating overlay button over any screen (even workouts) with zero iPhone apps.",
+    xlink_cam_open:"Open A-Camera ↗",
+    xlink_cam_foot:"A-Camera (iPhone Camera) ↗",
     wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): W-music runs great, but Wear OS 4/5 requires a 6-digit pairing code (adb pair) instead of port 5555 — install W-music.apk via Wear Installer 2, Bugjaeger, WearPlay, or adb pair on PC.",
     sup_full:"✓ Full (1-line script)", sup_w45:"✓ Works (adb pair / Bugjaeger / WearPlay)",
     sec_faq:"Frequently Asked Questions (FAQ)",
@@ -649,11 +672,15 @@ const I18N = {
     sec_2:"Wi-Fi 传歌仅在打开时运行（10 分钟无操作自动关闭），仅限局域网并需随机 QR 令牌。",
     sec_3:"allowBackup=\"false\" 防止 ADB 备份导出令牌，完全开源。",
     issues_link:"反馈与建议 (Issues) ↗",
-    xlink_eyebrow:"我们的另一个开源手表项目",
+    xlink_eyebrow:"我们的其他开源手表项目",
     xlink_title:"💳 M-Wallet — 适用于华为 Watch 3 / 4 与 Wear OS 的 Mir Pay 与离线会员卡",
     xlink_desc:"支持手表独立 NFC 支付（兼容 iPhone 与 Android）以及 30+ 商超离线会员条形码。",
     xlink_open:"打开 M-Wallet ↗",
-    xlink_foot:"手表支付: M-Wallet ↗",
+    xlink_foot:"M-Wallet ↗",
+    xlink_cam_title:"📷 A-Camera — 用华为 Watch 3 / 4 遥控 iPhone 原生相机",
+    xlink_cam_desc:"通过 AirPlay 实时取景（家庭 Wi-Fi 与户外个人热点均可用）、蓝牙快门拍照/录像/连拍、定时与悬浮按钮，无需在 iPhone 安装任何应用。",
+    xlink_cam_open:"打开 A-Camera ↗",
+    xlink_cam_foot:"A-Camera ↗",
     wear45_note:"Wear OS 4 / 5（Galaxy Watch 5/6/7、Pixel Watch 2/3、OnePlus Watch 2/3、Xiaomi Watch 2）：W-music 可正常运行，但系统要求 6 位配对码 (adb pair) 而非 5555 端口，请使用 Bugjaeger / Wear Installer 2 或电脑 adb pair 安装 W-music.apk。",
     sup_full:"✓ 完整支持（一键脚本）", sup_w45:"✓ 支持（adb pair / Bugjaeger）",
     sec_faq:"常见问题 (FAQ)",
@@ -703,11 +730,15 @@ const I18N = {
     sec_2:"El servidor Wi-Fi solo funciona en pantalla activa (se apaga tras 10 min) con token QR de un solo uso.",
     sec_3:"allowBackup=\"false\" protege tus tokens. 100% código abierto.",
     issues_link:"Errores e ideas (Issues) ↗",
-    xlink_eyebrow:"Otro proyecto open-source nuestro para relojes",
+    xlink_eyebrow:"Otros proyectos open-source nuestros para relojes",
     xlink_title:"💳 M-Wallet — Mir Pay y tarjetas de fidelidad offline en Huawei Watch 3 / 4 y Wear OS",
     xlink_desc:"Pagos sin contacto Mir Pay (compatible con iPhone y Android) y tarjetas de descuento offline en tu muñeca.",
     xlink_open:"Abrir M-Wallet ↗",
-    xlink_foot:"Mir Pay en relojes: M-Wallet ↗",
+    xlink_foot:"M-Wallet ↗",
+    xlink_cam_title:"📷 A-Camera — Control de cámara del iPhone desde Huawei Watch 3 / 4",
+    xlink_cam_desc:"Visor AirPlay en vivo en casa o fuera mediante Punto de acceso, disparador Bluetooth foto/vídeo/ráfaga, temporizador y botón flotante sin apps en el iPhone.",
+    xlink_cam_open:"Abrir A-Camera ↗",
+    xlink_cam_foot:"A-Camera ↗",
     wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): W-music funciona perfectamente, pero requiere código de emparejamiento (adb pair) en lugar del puerto 5555 — instala W-music.apk con Wear Installer 2, Bugjaeger o adb pair en PC.",
     sup_full:"✓ Total (script en 1 línea)", sup_w45:"✓ Funciona (adb pair / Bugjaeger)",
     sec_faq:"Preguntas frecuentes (FAQ)",
@@ -757,11 +788,15 @@ const I18N = {
     sec_2:"WLAN-Upload läuft nur bei geöffnetem Bildschirm (Auto-Stopp nach 10 Min.) mit zufälligem QR-Token.",
     sec_3:"allowBackup=\"false\" schützt Tokens vor ADB-Backups. 100% Open Source.",
     issues_link:"Feedback & Fehler melden (Issues) ↗",
-    xlink_eyebrow:"Ein weiteres Open-Source-Uhrenprojekt von uns",
+    xlink_eyebrow:"Weitere Open-Source-Uhrenprojekte von uns",
     xlink_title:"💳 M-Wallet — Mir Pay & Offline-Kundenkarten für Huawei Watch 3 / 4 & Wear OS",
     xlink_desc:"Kontaktloses Bezahlen mit Mir Pay (iPhone & Android) plus Offline-Kundenkarten direkt auf deiner Smartwatch.",
     xlink_open:"M-Wallet öffnen ↗",
-    xlink_foot:"Mir Pay auf Uhren: M-Wallet ↗",
+    xlink_foot:"M-Wallet ↗",
+    xlink_cam_title:"📷 A-Camera — iPhone-Kamera steuern mit Huawei Watch 3 / 4",
+    xlink_cam_desc:"Live-AirPlay-Sucher zu Hause und unterwegs per Hotspot, Bluetooth-Auslöser für Foto/Video/Burst, Timer und schwebender Button ohne iPhone-App.",
+    xlink_cam_open:"A-Camera öffnen ↗",
+    xlink_cam_foot:"A-Camera ↗",
     wear45_note:"Wear OS 4 / 5 (Galaxy Watch 5/6/7, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2): W-music läuft problemlos, aber Wear OS 4/5 nutzt einen 6-stelligen Kopplungscode (adb pair) statt Port 5555 — installiere W-music.apk per Wear Installer 2, Bugjaeger oder adb pair am PC.",
     sup_full:"✓ Voll (1-Zeilen-Skript)", sup_w45:"✓ Läuft (adb pair / Bugjaeger)",
     sec_faq:"Häufige Fragen (FAQ)",

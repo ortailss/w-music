@@ -76,9 +76,10 @@ When reporting a bug, please include:
 
 ---
 
-## Another Open-Source Smartwatch Project by Us
+## Other Open-Source Smartwatch Projects by Us
 
 - **💳 [M-Кошелёк (M-Wallet)](https://ortailss.github.io/mir-wallet-hw3/)** ([GitHub](https://github.com/ortailss/mir-wallet-hw3)) — contactless **Mir Pay** NFC payments + offline loyalty / discount cards (30+ Russian retail chains) for **Huawei Watch 3 / 4** (iPhone & Android) and **Wear OS**.
+- **📷 [A-Camera](https://ortailss.github.io/a-camera/)** ([GitHub](https://github.com/ortailss/a-camera)) — control native iPhone Camera from **Huawei Watch 3 / 4** (HarmonyOS 2–4): live AirPlay viewfinder at home and outdoors via Personal Hotspot, Bluetooth shutter for photo/video/Burst, timer, and floating overlay button over any screen (including workouts) with zero iPhone apps.
 
 ---
 
