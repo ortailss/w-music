@@ -41,13 +41,13 @@ public final class L10n {
         add("cancel", "← Cancel", "← Отмена", "← 取消", "← Cancelar", "← Abbrechen");
         add("refresh", "↻ Refresh", "↻ Обновить", "↻ 刷新", "↻ Actualizar", "↻ Aktualisieren");
         add("play_all", "▶ Play all (%d)", "▶ Играть всё (%d)", "▶ 播放全部 (%d)", "▶ Reproducir (%d)", "▶ Alle (%d)");
-        add("shuffle_all", "🔀 Shuffle", "🔀 Перемешать", "🔀 随机播放", "🔀 Aleatorio", "🔀 Zufällig");
+        add("shuffle_all", "Shuffle", "Перемешать", "随机播放", "Aleatorio", "Zufällig");
         add("empty_offline", "Empty yet.\nDownload a playlist, offline Wave, or upload MP3 via Wi-Fi.",
                 "Пока пусто.\nСкачайте плейлист, «Волну в дорогу» или закиньте свои MP3 по Wi-Fi.",
                 "暂无离线音乐。\n可下载歌单或通过 Wi-Fi 传入本地 MP3。",
                 "Vacío.\nDescarga una lista o sube tus MP3 por Wi-Fi.",
                 "Noch leer.\nPlaylist laden oder eigene MP3s per Wi-Fi senden.");
-        add("delete_pl", "🗑 Delete playlist", "🗑 Удалить плейлист", "🗑 删除此歌单", "🗑 Borrar lista", "🗑 Playlist löschen");
+        add("delete_pl", "Delete playlist", "Удалить плейлист", "删除此歌单", "Borrar lista", "Playlist löschen");
         add("download_all", "⬇ Download all (%d)", "⬇ Скачать весь (%d)", "⬇ 下载全部 (%d)", "⬇ Descargar todo (%d)", "⬇ Alle laden (%d)");
         add("cancel_dl", "✕ Cancel download", "✕ Отменить скачивание", "✕ 取消下载", "✕ Cancelar descarga", "✕ Download stoppen");
         add("downloading_tap", "⬇ Downloading (tap to cancel)", "⬇ Скачивание (нажмите для отмены)", "⬇ 下载中 (点击取消)", "⬇ Descargando (toca cancelar)", "⬇ Lädt (tippen = Stopp)");
@@ -60,10 +60,10 @@ public final class L10n {
         add("rep_all", "Repeat all", "Повтор все", "列表循环", "Repetir todo", "Alle wdh.");
         add("rep_one", "Repeat 1", "Повтор 1", "单曲循环", "Repetir 1", "1 wdh.");
         add("rep_off", "No repeat", "Без повтора", "不循环", "Sin repetir", "Kein Wdh.");
-        add("quality", "🎚 Quality: %d kbps", "🎚 Качество: %d kbps", "🎚 音质: %d kbps", "🎚 Calidad: %d kbps", "🎚 Qualität: %d kbps");
-        add("language", "🌐 Language: %s", "🌐 Язык: %s", "🌐 语言: %s", "🌐 Idioma: %s", "🌐 Sprache: %s");
-        add("clear_cache", "🧹 Clear cache", "🧹 Очистить кэш", "🧹 清理缓存", "🧹 Limpiar caché", "🧹 Cache leeren");
-        add("delete_all_dl", "🗑 Delete all downloads", "🗑 Удалить все загрузки", "🗑 清空所有下载", "🗑 Borrar descargas", "🗑 Alle Downloads löschen");
+        add("quality", "Quality: %d kbps", "Качество: %d kbps", "音质: %d kbps", "Calidad: %d kbps", "Qualität: %d kbps");
+        add("language", "Language: %s", "Язык: %s", "语言: %s", "Idioma: %s", "Sprache: %s");
+        add("clear_cache", "Clear cache", "Очистить кэш", "清理缓存", "Limpiar caché", "Cache leeren");
+        add("delete_all_dl", "Delete all downloads", "Удалить все загрузки", "清空所有下载", "Borrar descargas", "Alle Downloads löschen");
         add("auto_logs", "📡 Auto-upload logs: %s", "📡 Автовыгрузка логов: %s", "📡 自动上传日志: %s", "📡 Auto-logs: %s", "📡 Auto-Logs: %s");
         add("hb_logs", "🩺 Heartbeat logs: %s", "🩺 Heartbeat-логи: %s", "🩺 心跳日志: %s", "🩺 Heartbeat: %s", "🩺 Heartbeat: %s");
         add("on", "ON", "ВКЛ", "开", "SÍ", "AN");

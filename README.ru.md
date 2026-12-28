@@ -22,7 +22,7 @@
 - **SoundCloud** — подключение профиля по QR, лайки/треки/плейлисты и офлайн-скачивание.
 - **Свои MP3 / M4A / AAC / WAV / OGG / FLAC** — встроенный защищённый **мультиязычный Wi-Fi загрузчик** по QR-коду: можно закидывать как отдельные файлы, так и **целые папки с музыкой (каждая папка становится отдельным плейлистом на часах)** с iPhone Safari, Android Chrome или ПК.
 
-## Возможности (v2.0.0 — дизайн Radial Aura)
+## Возможности (v2.0.1 — дизайн Radial Aura)
 - **Новый часовой дизайн Radial Aura** — главный экран 2×2 без прокрутки с векторными плитками и адаптивной кнопкой под выбранный стриминг (Моя волна / Микс дня / Лайки SC / Микс MP3), динамическая аура источника, кольцо прогресса вокруг белой морф-кнопки Play/Pause, выдвижная дуга громкости коронки справа и curved-списки с цветными градиентными обложками.
 - **5 языков с мгновенным переключением прямо на часах:** Русский, English, 简体中文, Español, Deutsch (+ Авто).
 - **Обновление прямо с часов** — проверка и установка новых версий с GitHub Releases прямо в настройках W-music с криптографической проверкой подписи SHA-256 (на Huawei Watch 3/4 через локальный ADB, на Wear OS через PackageInstaller).
@@ -33,15 +33,15 @@
 
 - **Windows (PowerShell 5.1 / 7+, с проверкой SHA-256):**
   ```powershell
-  [Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.0.0/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'9593b29e9827bfe91e32a39f59baf53199bd6ca2ceb24ed2c6f0d3da29f460fc'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))
+  [Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.0.1/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'd2d1e43217b519e17a67f805815e5acff59b2ca74a60d6bf501729e4a4c22e86'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))
   ```
 - **macOS / Linux (Терминал, с проверкой SHA-256):**
   ```sh
-  f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.0.0/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "d25c0c3d061f1d948c59a9920538df6d1b27dd595802e70e7e97072014868e93" ] && sh "$f" < /dev/tty; rm -f "$f"
+  f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.0.1/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "c3f25c3755ae5510a9c7cc1547154001990a27b4748cb8a47de056db025b6221" ] && sh "$f" < /dev/tty; rm -f "$f"
   ```
 - **iPhone (`a-Shell` / `a-Shell mini`, с проверкой SHA-256):**
   ```sh
-  python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.0.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"
+  python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.0.1/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"
   ```
 
 > **Примечание для Wear OS 4 / 5** (Galaxy Watch 5/6/7/8, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2, TicWatch Pro 5): сам `W-music.apk` работает полностью, но в Wear OS 4/5 вместо порта `5555` используется беспроводная отладка с 6-значным кодом сопряжения (`adb pair`). Ставьте `W-music.apk` через **Bugjaeger**, **WearPlay**, **Wear Installer 2** или `adb pair` + `adb install` на ПК.

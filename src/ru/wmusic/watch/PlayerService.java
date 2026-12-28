@@ -910,6 +910,15 @@ public final class PlayerService extends Service {
 
     public void adjustVolume(int delta) {
         if (audioManager == null) return;
+        int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+        if (max > 0) {
+            int next = Math.max(0, Math.min(max, cur + (delta > 0 ? 1 : -1)));
+            if (next != cur) {
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0);
+                return;
+            }
+        }
         audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC,
                 delta > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, 0);
     }

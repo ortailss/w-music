@@ -6,11 +6,11 @@ set -eu
 
 REPO="ortailss/w-music"
 PKG="ru.wmusic.watch"
-RELEASE_TAG="v2.0.0"
+RELEASE_TAG="v2.0.1"
 PY_URL="${WMUSIC_PY_URL:-https://github.com/${REPO}/releases/download/${RELEASE_TAG}/iphone-install.py}"
 PY_SHA256="d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12"
 APK_URL="${WMUSIC_APK_URL:-https://github.com/${REPO}/releases/download/${RELEASE_TAG}/W-music.apk}"
-APK_SHA256="2680bf2af9592d3c910a9805dce3116cc717becfc05168559841ee945265ea47"
+APK_SHA256="a2924059c684465d941d9347f9cc21d034dac3462d3cc63dde2cda8f1a51b31b"
 PT_DARWIN_URL="https://dl.google.com/android/repository/platform-tools_r37.0.4-darwin.zip"
 PT_DARWIN_SHA256="afc79bd65189cd57bbd55ee86cecbf5ceac7df986eb44c089fe20b2797112045"
 PT_LINUX_URL="https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip"

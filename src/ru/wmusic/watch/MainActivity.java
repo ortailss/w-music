@@ -356,7 +356,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dp(16), dp(14), dp(16), dp(10));
+        col.setPadding(dp(16), dp(10), dp(16), dp(7));
 
         // Top pill: active download banner OR Now Playing pill (with EQ glyph) OR source badge
         if (player != null && player.isBatchDownloading()) {
@@ -717,8 +717,9 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
         if (all.isEmpty()) {
             col.addView(makeMutedNote("Пока пусто.\nСкачайте плейлист, «Волну в дорогу» или закиньте свои MP3 по Wi-Fi."));
-            col.addView(makePill("📲 Закинуть свои MP3", "С iPhone / Android / ПК",
-                    C_ACCENT_DARK, C_ACCENT, v -> navigateTo(Screen.WIFI_UPLOAD)));
+            col.addView(makeCoverPill(L10n.t("upload_mp3"), L10n.t("upload_mp3_sub"),
+                    WatchUi.Glyph.WIFI, new int[]{0xFFA78BFA, 0xFF5B21B6},
+                    C_ACCENT_DARK, C_ACCENT, 0x552EE58C, v -> navigateTo(Screen.WIFI_UPLOAD)));
         } else {
             col.addView(makeCoverPill(L10n.tf("play_all", all.size()).replace("▶ ", ""),
                     "Все офлайн-треки подряд", WatchUi.Glyph.PLAY, new int[]{0xFF2EE58C, 0xFF0F7A4A},
@@ -729,7 +730,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                             navigateTo(Screen.PLAYER);
                         }
                     }));
-            col.addView(makeSmallBtn("🔀 Перемешать всё", C_CARD, v -> {
+            col.addView(makeIconSmallBtn(WatchUi.Glyph.SHUFFLE, WatchUi.sourceAccent(activeService),
+                    L10n.t("shuffle_all"), C_CARD, v -> {
                 if (player != null) {
                     player.setShuffleEnabled(true);
                     player.playQueue(all, new java.util.Random().nextInt(all.size()), false);
@@ -792,7 +794,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                         navigateTo(Screen.PLAYER);
                     }
                 }));
-        col.addView(makeSmallBtn("🔀 Перемешать", C_CARD, v -> {
+        col.addView(makeIconSmallBtn(WatchUi.Glyph.SHUFFLE, WatchUi.sourceAccent(activeService),
+                L10n.t("shuffle_all"), C_CARD, v -> {
             if (player != null) {
                 player.setShuffleEnabled(true);
                 player.playQueue(tracks, new java.util.Random().nextInt(tracks.size()), false);
@@ -811,7 +814,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeSmallBtn("🗑 Удалить плейлист из памяти", C_DANGER, v -> {
+        col.addView(makeIconSmallBtn(WatchUi.Glyph.TRASH, 0xFFFF7A85, L10n.t("delete_pl"), C_DANGER, v -> {
             int n = store.deleteOfflineGroup(title);
             toast("Удалено треков: " + n);
             onBackPressed();
@@ -929,7 +932,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                         }));
             }
 
-            col.addView(makeSmallBtn("🔀 Перемешать плейлист", C_CARD, v -> {
+            col.addView(makeIconSmallBtn(WatchUi.Glyph.SHUFFLE, WatchUi.sourceAccent(activeService),
+                    L10n.t("shuffle_all"), C_CARD, v -> {
                 if (player != null) {
                     player.setShuffleEnabled(true);
                     player.playQueue(currentTrackList, new java.util.Random().nextInt(currentTrackList.size()), false);
@@ -1200,7 +1204,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dp(16), dp(14), dp(16), dp(10));
+        col.setPadding(dp(16), dp(10), dp(16), dp(7));
 
         // Row 1: Compact status + time ("● ОФЛАЙН • 1:24/3:19")
         playerStatusTimeView = new TextView(this);
@@ -1253,19 +1257,19 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         });
         WatchUi.attachSpringTap(nextBtn);
 
-        LinearLayout.LayoutParams mpMid = new LinearLayout.LayoutParams(dp(66), dp(66));
+        LinearLayout.LayoutParams mpMid = new LinearLayout.LayoutParams(dp(64), dp(64));
         mpMid.setMargins(dp(10), 0, dp(10), 0);
         ctrl.addView(prevBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
         ctrl.addView(playerRingPlayBtn, mpMid);
         ctrl.addView(nextBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
         col.addView(ctrl);
 
-        // Row 5: Bottom edge-hugging glass pill with actions (Dislike / Trash-Download / Like)
+        // Row 5: Bottom edge-hugging glass pill with comfortably sized actions (Dislike / Trash-Download / Like)
         playerActionsRow = new LinearLayout(this);
         playerActionsRow.setOrientation(LinearLayout.HORIZONTAL);
         playerActionsRow.setGravity(Gravity.CENTER);
-        playerActionsRow.setBackground(WatchUi.roundBg(0x18FFFFFF, 0x22FFFFFF, dp(1), dp(99)));
-        playerActionsRow.setPadding(dp(8), dp(3), dp(8), dp(3));
+        playerActionsRow.setBackground(WatchUi.roundBg(0x18FFFFFF, 0x24FFFFFF, dp(1), dp(99)));
+        playerActionsRow.setPadding(dp(12), dp(4), dp(12), dp(4));
 
         playerDislikeBtn = new VectorIconBtn(this, IconType.DISLIKE, 0x00000000, C_MUTED, v -> {
             Track active = player != null ? player.getCurrentTrack() : null;
@@ -1285,11 +1289,11 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         playerLikeBtn = new VectorIconBtn(this, IconType.HEART_OUTLINE, 0x00000000, C_YELLOW, v -> onToggleTrackLike());
         WatchUi.attachSpringTap(playerLikeBtn);
 
-        LinearLayout.LayoutParams actMid = new LinearLayout.LayoutParams(dp(30), dp(30));
-        actMid.setMargins(dp(6), 0, dp(6), 0);
-        playerActionsRow.addView(playerDislikeBtn, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        LinearLayout.LayoutParams actMid = new LinearLayout.LayoutParams(dp(36), dp(36));
+        actMid.setMargins(dp(10), 0, dp(10), 0);
+        playerActionsRow.addView(playerDislikeBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
         playerActionsRow.addView(playerDownloadBtn, actMid);
-        playerActionsRow.addView(playerLikeBtn, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        playerActionsRow.addView(playerLikeBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         LinearLayout.LayoutParams actRowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1755,35 +1759,71 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         });
         col.addView(qualPill);
 
-        col.addView(makeSmallBtn(L10n.t("clear_cache"), C_CARD, v -> {
+        col.addView(makeIconSmallBtn(WatchUi.Glyph.TRASH, C_MUTED, L10n.t("clear_cache"), C_CARD, v -> {
             long freed = store.clearCache();
             toast("Cache -" + (freed / 1024) + " KB");
             refreshMemNote.run();
         }));
 
-        col.addView(makeSmallBtn(L10n.t("delete_all_dl"), C_DANGER, v -> {
+        col.addView(makeIconSmallBtn(WatchUi.Glyph.TRASH, 0xFFFF7A85, L10n.t("delete_all_dl"), C_DANGER, v -> {
             int n = store.deleteAllOffline();
             toast("-" + n);
             refreshMemNote.run();
         }));
 
-        if (auth.isLoggedIn()) {
-            col.addView(makeSmallBtn("🚪 Выйти (" + auth.getLogin() + ")", C_DANGER, v -> {
-                auth.logout();
-                likedTrackIds.clear();
-                likesSynced = false;
-                cachedPlaylists = new ArrayList<>();
-                toast("Вышли из аккаунта");
-                render();
-            }));
-        } else {
-            col.addView(makeSmallBtn("🔐 Войти по QR", C_ACCENT_DARK, v -> {
-                qrDeviceMode = false;
-                navigateTo(Screen.QR_AUTH);
-            }));
+        // Context-aware account action for the CURRENTLY selected music service only (hidden in Local MP3 mode)
+        if (Track.SOURCE_YANDEX.equals(activeService)) {
+            if (auth.isLoggedIn()) {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.SWAP, 0xFFFF7A85,
+                        L10n.tf("logout", auth.getLogin()).replace("🚪 ", ""), C_DANGER, v -> {
+                    auth.logout();
+                    likedTrackIds.clear();
+                    likesSynced = false;
+                    cachedPlaylists = new ArrayList<>();
+                    toast("Вышли из аккаунта");
+                    render();
+                }));
+            } else {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.QR, C_ACCENT, L10n.t("login_qr"), C_ACCENT_DARK, v -> {
+                    qrDeviceMode = false;
+                    navigateTo(Screen.QR_AUTH);
+                }));
+            }
+        } else if (Track.SOURCE_SUBSONIC.equals(activeService)) {
+            if (subsonic.isConfigured()) {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.SWAP, 0xFFFF7A85,
+                        L10n.tf("logout", subsonic.getUsername()).replace("🚪 ", ""), C_DANGER, v -> {
+                    subsonic.clearConfig();
+                    cachedPlaylists = new ArrayList<>();
+                    toast("Navidrome отключён");
+                    render();
+                }));
+            } else {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.QR, 0xFF56A8FF,
+                        "Navidrome (" + L10n.t("tile_qr_sub") + ")", 0xFF112A48, v -> {
+                    wifiCompanionMode = "subsonic";
+                    navigateTo(Screen.WIFI_UPLOAD);
+                }));
+            }
+        } else if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) {
+            if (soundCloud.isConfigured()) {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.SWAP, 0xFFFF7A85,
+                        L10n.tf("logout", soundCloud.getUsername()).replace("🚪 ", ""), C_DANGER, v -> {
+                    soundCloud.clearConfig();
+                    cachedPlaylists = new ArrayList<>();
+                    toast("SoundCloud отключён");
+                    render();
+                }));
+            } else {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.QR, 0xFFFF8A3D,
+                        "SoundCloud (" + L10n.t("tile_qr_sub") + ")", 0xFF3A1A06, v -> {
+                    wifiCompanionMode = "soundcloud";
+                    navigateTo(Screen.WIFI_UPLOAD);
+                }));
+            }
         }
 
-        col.addView(makeMutedNote("W-music v2.0.0"));
+        col.addView(makeMutedNote("W-music v2.0.1"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
@@ -1910,6 +1950,36 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         }
         if (click != null) box.setOnClickListener(click);
         return box;
+    }
+
+    private View makeIconSmallBtn(WatchUi.Glyph glyph, int iconColor, String text, int bgColor, View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        row.setBackground(WatchUi.roundBg(bgColor, 0x1AFFFFFF, dp(1), dp(16)));
+        row.setPadding(dp(12), dp(9), dp(12), dp(9));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(5), 0, dp(4));
+        row.setLayoutParams(lp);
+
+        WatchUi.GlyphView gv = new WatchUi.GlyphView(this, glyph, iconColor);
+        LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(dp(14), dp(14));
+        gLp.setMargins(0, 0, dp(7), 0);
+        row.addView(gv, gLp);
+
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setTextColor(C_TEXT);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(tv);
+
+        WatchUi.attachSpringTap(row);
+        if (click != null) row.setOnClickListener(click);
+        return row;
     }
 
     private TextView makeSmallBtn(String text, int bgColor, View.OnClickListener click) {
