@@ -117,11 +117,12 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private UpdateManager.CheckResult cachedUpdate = null;
     private int pendingStorageScrollY = -1;
 
-    private ArcProgressView playerArcView;
+    private WatchUi.AuraFrameLayout playerAuraFrame;
+    private WatchUi.RingPlayButton playerRingPlayBtn;
+    private WatchUi.CrownVolumeArcView playerVolArc;
     private TextView playerTitleView;
     private TextView playerArtistView;
     private TextView playerStatusTimeView;
-    private VectorIconBtn playerPlayBtn;
     private LinearLayout playerActionsRow;
     private VectorIconBtn playerDislikeBtn;
     private VectorIconBtn playerDownloadBtn;
@@ -304,6 +305,12 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void render() {
         ui.removeCallbacks(playerTicker);
+        if (playerVolArc != null) {
+            playerVolArc.cancelPending();
+            playerVolArc = null;
+        }
+        playerAuraFrame = null;
+        playerRingPlayBtn = null;
         liveDownloadSubView = null;
         root.removeAllViews();
         switch (currentScreen) {
@@ -343,90 +350,288 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     // ==================== 1. HOME (OFFLINE-FIRST) ====================
 
     private void renderHome() {
-        ScrollView sv = makeRoundScroll();
-        LinearLayout col = makeCol();
-        sv.addView(col);
+        int accColor = WatchUi.sourceAccent(activeService);
+        WatchUi.AuraFrameLayout frame = new WatchUi.AuraFrameLayout(this, WatchUi.sourceAuraColor(activeService), 0.08f);
 
-        col.addView(makeHeader("W-music"));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.setPadding(dp(16), dp(14), dp(16), dp(10));
 
-        if (player != null && player.getCurrentTrack() != null) {
-            Track cur = player.getCurrentTrack();
-            String icon = player.isPlaying() ? "▶ " : "⏸ ";
-            col.addView(makePill(icon + cur.title,
-                    cur.artist + " • " + player.getStatusText(),
-                    C_ACCENT_DARK, C_ACCENT, v -> navigateTo(Screen.PLAYER)));
-        }
-
+        // Top pill: active download banner OR Now Playing pill (with EQ glyph) OR source badge
         if (player != null && player.isBatchDownloading()) {
-            LinearLayout dlBanner = (LinearLayout) makePill(L10n.t("downloading_tap"),
-                    player.getBatchStatusText(), 0xFF1F2A38, C_YELLOW, v -> {
-                        if (player != null) player.cancelBatchDownload();
-                    });
-            liveDownloadSubView = (TextView) dlBanner.getChildAt(1);
-            col.addView(dlBanner);
+            LinearLayout dlPill = new LinearLayout(this);
+            dlPill.setOrientation(LinearLayout.HORIZONTAL);
+            dlPill.setGravity(Gravity.CENTER_VERTICAL);
+            dlPill.setBackground(WatchUi.roundBg(0xFF2B240D, 0x66FFCC00, dp(1), dp(99)));
+            dlPill.setPadding(dp(10), dp(4), dp(10), dp(4));
+            TextView tv = new TextView(this);
+            tv.setText(player.getBatchStatusText());
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            tv.setTypeface(null, Typeface.BOLD);
+            tv.setTextColor(C_YELLOW);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            liveDownloadSubView = tv;
+            dlPill.addView(tv);
+            WatchUi.attachSpringTap(dlPill);
+            dlPill.setOnClickListener(v -> {
+                if (player != null) player.cancelBatchDownload();
+            });
+            LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            topLp.setMargins(dp(16), 0, dp(16), dp(6));
+            col.addView(dlPill, topLp);
+        } else if (player != null && player.getCurrentTrack() != null) {
+            Track cur = player.getCurrentTrack();
+            LinearLayout nowPill = new LinearLayout(this);
+            nowPill.setOrientation(LinearLayout.HORIZONTAL);
+            nowPill.setGravity(Gravity.CENTER_VERTICAL);
+            nowPill.setBackground(WatchUi.roundBg(0x1CFFFFFF, 0x26FFFFFF, dp(1), dp(99)));
+            nowPill.setPadding(dp(9), dp(4), dp(10), dp(4));
+            WatchUi.GlyphView eq = new WatchUi.GlyphView(this,
+                    player.isPlaying() ? WatchUi.Glyph.EQ : WatchUi.Glyph.PAUSE, accColor);
+            LinearLayout.LayoutParams eqLp = new LinearLayout.LayoutParams(dp(11), dp(11));
+            eqLp.setMargins(0, 0, dp(5), 0);
+            nowPill.addView(eq, eqLp);
+            TextView tv = new TextView(this);
+            tv.setText(cur.title);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            tv.setTypeface(null, Typeface.BOLD);
+            tv.setTextColor(C_TEXT);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setMaxWidth(dp(116));
+            nowPill.addView(tv);
+            WatchUi.attachSpringTap(nowPill);
+            nowPill.setOnClickListener(v -> navigateTo(Screen.PLAYER));
+            LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            topLp.setMargins(dp(14), 0, dp(14), dp(6));
+            col.addView(nowPill, topLp);
+        } else {
+            TextView badge = new TextView(this);
+            badge.setText(activeServiceShortLabel());
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+            badge.setTypeface(null, Typeface.BOLD);
+            badge.setTextColor(accColor);
+            badge.setBackground(WatchUi.roundBg(0x18FFFFFF, (accColor & 0x00FFFFFF) | 0x44000000, dp(1), dp(99)));
+            badge.setPadding(dp(10), dp(3), dp(10), dp(3));
+            LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            topLp.setMargins(0, 0, 0, dp(6));
+            col.addView(badge, topLp);
         }
 
-        // 1) OFFLINE FIRST!
+        // Compute offline stats for Tile 1
         List<TrackStore.OfflineGroup> groups = store.getOfflineGroups();
         int totalOff = 0;
         for (TrackStore.OfflineGroup g : groups) totalOff += g.tracks.size();
         long offMb = store.getOfflineBytes() / (1024 * 1024);
-        col.addView(makePill("📥 " + L10n.t("downloaded"),
-                L10n.tf("tracks_mb_offline", totalOff, offMb),
-                C_ACCENT_DARK, C_TEXT, v -> navigateTo(Screen.OFFLINE)));
+        boolean isLocalSvc = Track.SOURCE_LOCAL.equals(activeService);
 
-        // 2) Active streaming service controls
+        // Tile 1 (Top-Left): Downloaded / All tracks
+        LinearLayout tile1 = WatchUi.makeHomeTile(this,
+                WatchUi.Glyph.DOWNLOAD, C_ACCENT,
+                isLocalSvc ? L10n.t("tile_all_tracks") : L10n.t("tile_dl"), C_TEXT,
+                totalOff + " · " + offMb + " MB",
+                0xFF103D29, 0xFF0A2218, 0x602EE58C,
+                v -> navigateTo(Screen.OFFLINE));
+
+        // Tile 2 (Top-Right): Adaptive 1-tap music tile per streaming service!
+        LinearLayout tile2;
         if (Track.SOURCE_YANDEX.equals(activeService)) {
             if (auth.isLoggedIn()) {
-                String sub = auth.getLogin().isEmpty() ? L10n.t("likes_and_pls") : auth.getLogin();
-                col.addView(makePill("🎵 " + L10n.t("playlists"), sub, C_CARD, C_TEXT, v -> openPlaylists()));
-                col.addView(makePill("🌊 " + L10n.t("my_wave"), L10n.t("wave_sub"), C_CARD, C_YELLOW, v -> navigateTo(Screen.WAVE)));
+                tile2 = WatchUi.makeHomeTile(this,
+                        WatchUi.Glyph.WAVE, C_YELLOW,
+                        L10n.t("tile_wave"), 0xFFFFD84D,
+                        L10n.t("tile_wave_sub"),
+                        0xFF3D2B0A, 0xFF1F1606, 0x70FFCC00,
+                        v -> navigateTo(Screen.WAVE));
             } else {
-                col.addView(makePill("🔐 " + L10n.t("login_qr"), L10n.t("login_yandex_sub"), 0xFF2B240D, C_YELLOW, v -> {
-                    qrDeviceMode = false;
-                    navigateTo(Screen.QR_AUTH);
-                }));
+                tile2 = WatchUi.makeHomeTile(this,
+                        WatchUi.Glyph.QR, C_YELLOW,
+                        L10n.t("login_qr"), 0xFFFFD84D,
+                        "Yandex ID",
+                        0xFF3D2B0A, 0xFF1F1606, 0x70FFCC00,
+                        v -> { qrDeviceMode = false; navigateTo(Screen.QR_AUTH); });
             }
         } else if (Track.SOURCE_SUBSONIC.equals(activeService)) {
             if (subsonic.isConfigured()) {
-                col.addView(makePill("🎵 " + L10n.t("playlists"), subsonic.getUsername() + " • Navidrome", C_CARD, C_TEXT, v -> openPlaylists()));
-                col.addView(makePill(L10n.t("random_mix"), "Subsonic / Navidrome", C_CARD, C_YELLOW, v -> launchSubsonicRandom()));
+                tile2 = WatchUi.makeHomeTile(this,
+                        WatchUi.Glyph.SHUFFLE, 0xFF56A8FF,
+                        L10n.t("tile_mix_day"), 0xFF7CC0FF,
+                        "Random Mix",
+                        0xFF11325A, 0xFF0B1C34, 0x8056A8FF,
+                        v -> launchSubsonicRandom());
             } else {
-                col.addView(makePill("🌐 Navidrome / Subsonic", L10n.t("connect_via_qr"), 0xFF2B240D, C_YELLOW, v -> {
-                    wifiCompanionMode = "subsonic";
-                    navigateTo(Screen.WIFI_UPLOAD);
-                }));
+                tile2 = WatchUi.makeHomeTile(this,
+                        WatchUi.Glyph.QR, 0xFF56A8FF,
+                        L10n.t("tile_connect"), 0xFF7CC0FF,
+                        "Navidrome QR",
+                        0xFF11325A, 0xFF0B1C34, 0x8056A8FF,
+                        v -> { wifiCompanionMode = "subsonic"; navigateTo(Screen.WIFI_UPLOAD); });
             }
         } else if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) {
             if (soundCloud.isConfigured()) {
-                col.addView(makePill("☁ " + L10n.t("playlists"), soundCloud.getUsername() + " • SoundCloud", C_CARD, C_TEXT, v -> openPlaylists()));
+                tile2 = WatchUi.makeHomeTile(this,
+                        WatchUi.Glyph.HEART, 0xFFFF7B24,
+                        L10n.t("tile_sc_likes"), 0xFFFF944D,
+                        L10n.t("tile_quick"),
+                        0xFF4C2006, 0xFF271104, 0x80FF6A00,
+                        v -> launchSoundCloudLikes());
             } else {
-                col.addView(makePill("☁ SoundCloud", L10n.t("connect_via_qr"), 0xFF2B240D, C_YELLOW, v -> {
-                    wifiCompanionMode = "soundcloud";
-                    navigateTo(Screen.WIFI_UPLOAD);
-                }));
+                tile2 = WatchUi.makeHomeTile(this,
+                        WatchUi.Glyph.QR, 0xFFFF7B24,
+                        L10n.t("tile_connect"), 0xFFFF944D,
+                        "SoundCloud QR",
+                        0xFF4C2006, 0xFF271104, 0x80FF6A00,
+                        v -> { wifiCompanionMode = "soundcloud"; navigateTo(Screen.WIFI_UPLOAD); });
             }
+        } else {
+            tile2 = WatchUi.makeHomeTile(this,
+                    WatchUi.Glyph.SHUFFLE, 0xFFC4B5FD,
+                    L10n.t("tile_mp3_mix"), 0xFFD4C7FF,
+                    L10n.t("tile_shuffle_sub"),
+                    0xFF2E1E59, 0xFF18102E, 0x80A78BFA,
+                    v -> launchLocalShuffle());
         }
 
-        // 3) Upload own MP3 / Wi-Fi Companion
-        col.addView(makePill("📲 " + L10n.t("upload_mp3"), L10n.t("upload_mp3_sub"),
-                C_CARD, C_TEXT, v -> {
-                    wifiCompanionMode = "upload";
-                    navigateTo(Screen.WIFI_UPLOAD);
-                }));
+        // Tile 3 (Bottom-Left): Playlists / Folders
+        LinearLayout tile3;
+        if (isLocalSvc) {
+            int folderCount = store.getLocalPlaylists().size();
+            tile3 = WatchUi.makeHomeTile(this,
+                    WatchUi.Glyph.FOLDER, 0xFFC4B5FD,
+                    L10n.t("tile_folders"), C_TEXT,
+                    folderCount > 0 ? (folderCount + " " + L10n.t("playlists").toLowerCase(Locale.ROOT)) : L10n.t("tile_dl"),
+                    0xFF191E28, 0xFF12161E, 0x22FFFFFF,
+                    v -> navigateTo(Screen.OFFLINE));
+        } else if (Track.SOURCE_YANDEX.equals(activeService)) {
+            String sub = auth.isLoggedIn() ? (auth.getLogin().isEmpty() ? "Yandex" : auth.getLogin()) : L10n.t("tile_qr_sub");
+            tile3 = WatchUi.makeHomeTile(this,
+                    WatchUi.Glyph.PLAYLIST, 0xFF7CB8FF,
+                    L10n.t("playlists"), C_TEXT, sub,
+                    0xFF191E28, 0xFF12161E, 0x22FFFFFF,
+                    v -> {
+                        if (auth.isLoggedIn()) openPlaylists();
+                        else { qrDeviceMode = false; navigateTo(Screen.QR_AUTH); }
+                    });
+        } else if (Track.SOURCE_SUBSONIC.equals(activeService)) {
+            String sub = subsonic.isConfigured() ? subsonic.getUsername() : L10n.t("tile_qr_sub");
+            tile3 = WatchUi.makeHomeTile(this,
+                    WatchUi.Glyph.PLAYLIST, 0xFF56A8FF,
+                    L10n.t("playlists"), C_TEXT, sub,
+                    0xFF191E28, 0xFF12161E, 0x22FFFFFF,
+                    v -> {
+                        if (subsonic.isConfigured()) openPlaylists();
+                        else { wifiCompanionMode = "subsonic"; navigateTo(Screen.WIFI_UPLOAD); }
+                    });
+        } else {
+            String sub = soundCloud.isConfigured() ? soundCloud.getUsername() : L10n.t("tile_qr_sub");
+            tile3 = WatchUi.makeHomeTile(this,
+                    WatchUi.Glyph.PLAYLIST, 0xFFFF8A3D,
+                    L10n.t("playlists"), C_TEXT, sub,
+                    0xFF191E28, 0xFF12161E, 0x22FFFFFF,
+                    v -> {
+                        if (soundCloud.isConfigured()) openPlaylists();
+                        else { wifiCompanionMode = "soundcloud"; navigateTo(Screen.WIFI_UPLOAD); }
+                    });
+        }
 
-        // 4) Switch music service
-        col.addView(makePill("⇄ " + L10n.t("services"), activeServiceLabel(),
-                C_CARD, C_TEXT, v -> navigateTo(Screen.SERVICES)));
+        // Tile 4 (Bottom-Right): Wi-Fi MP3 & Folders Companion
+        LinearLayout tile4 = WatchUi.makeHomeTile(this,
+                WatchUi.Glyph.WIFI, 0xFFB99AFF,
+                L10n.t("tile_wifi_qr"), C_TEXT,
+                L10n.t("tile_wifi_sub"),
+                0xFF191E28, 0xFF12161E, 0x22FFFFFF,
+                v -> { wifiCompanionMode = "upload"; navigateTo(Screen.WIFI_UPLOAD); });
 
-        // 5) Memory, language & settings
-        long freeMb = store.getFreeSpaceBytes() / (1024 * 1024);
-        col.addView(makePill("⚙ " + L10n.t("settings"),
-                L10n.tf("free_mb", freeMb) + " • " + L10n.getCurrentLabel(),
-                C_CARD, C_MUTED, v -> navigateTo(Screen.STORAGE)));
+        int gridW = dp(164);
+        int tileH = dp(58);
+        int gap = dp(6);
 
-        root.addView(sv);
-        enableCrownScroll(sv);
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams tLp1 = new LinearLayout.LayoutParams(0, tileH, 1f);
+        tLp1.setMargins(0, 0, gap / 2, 0);
+        LinearLayout.LayoutParams tLp2 = new LinearLayout.LayoutParams(0, tileH, 1f);
+        tLp2.setMargins(gap / 2, 0, 0, 0);
+        row1.addView(tile1, tLp1);
+        row1.addView(tile2, tLp2);
+        LinearLayout.LayoutParams r1Lp = new LinearLayout.LayoutParams(gridW, ViewGroup.LayoutParams.WRAP_CONTENT);
+        r1Lp.setMargins(0, 0, 0, gap);
+        col.addView(row1, r1Lp);
+
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams tLp3 = new LinearLayout.LayoutParams(0, tileH, 1f);
+        tLp3.setMargins(0, 0, gap / 2, 0);
+        LinearLayout.LayoutParams tLp4 = new LinearLayout.LayoutParams(0, tileH, 1f);
+        tLp4.setMargins(gap / 2, 0, 0, 0);
+        row2.addView(tile3, tLp3);
+        row2.addView(tile4, tLp4);
+        LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(gridW, ViewGroup.LayoutParams.WRAP_CONTENT);
+        r2Lp.setMargins(0, 0, 0, dp(7));
+        col.addView(row2, r2Lp);
+
+        // Bottom dock: Service switcher + Settings vector icon buttons
+        LinearLayout dock = new LinearLayout(this);
+        dock.setOrientation(LinearLayout.HORIZONTAL);
+        dock.setGravity(Gravity.CENTER);
+        FrameLayout svcBtn = WatchUi.makeDockIconBtn(this, WatchUi.Glyph.SWAP, accColor, v -> navigateTo(Screen.SERVICES));
+        FrameLayout setBtn = WatchUi.makeDockIconBtn(this, WatchUi.Glyph.SETTINGS, C_MUTED, v -> navigateTo(Screen.STORAGE));
+        LinearLayout.LayoutParams dLp1 = new LinearLayout.LayoutParams(dp(30), dp(30));
+        dLp1.setMargins(0, 0, dp(12), 0);
+        dock.addView(svcBtn, dLp1);
+        dock.addView(setBtn, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        col.addView(dock);
+
+        frame.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(frame);
+    }
+
+    private String activeServiceShortLabel() {
+        if (Track.SOURCE_SUBSONIC.equals(activeService)) return "NAVIDROME";
+        if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) return "SOUNDCLOUD";
+        if (Track.SOURCE_LOCAL.equals(activeService)) return "LOCAL MP3";
+        return "YANDEX MUSIC";
+    }
+
+    private void launchSoundCloudLikes() {
+        toast("SoundCloud Likes...");
+        netExec.execute(() -> {
+            try {
+                List<Track> tracks = soundCloud.fetchPlaylistTracks("__sc_likes__", L10n.t("sc_likes"));
+                if (tracks.isEmpty()) throw new Exception("No likes found");
+                ui.post(() -> {
+                    if (player != null) {
+                        player.setShuffleEnabled(false);
+                        player.playQueue(tracks, 0, false);
+                        navigateTo(Screen.PLAYER);
+                    }
+                });
+            } catch (Throwable t) {
+                DiagLog.e("SC", "quick likes failed", t);
+                ui.post(() -> toast("Error: " + t.getMessage()));
+            }
+        });
+    }
+
+    private void launchLocalShuffle() {
+        List<Track> all = store.getAllOfflineTracks();
+        if (all.isEmpty()) {
+            toast(L10n.t("tile_wifi_qr"));
+            wifiCompanionMode = "upload";
+            navigateTo(Screen.WIFI_UPLOAD);
+            return;
+        }
+        if (player != null) {
+            player.setShuffleEnabled(true);
+            player.playQueue(all, new java.util.Random().nextInt(all.size()), false);
+            navigateTo(Screen.PLAYER);
+        }
     }
 
     private String activeServiceLabel() {
@@ -449,18 +654,31 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
         col.addView(makeHeader(L10n.t("svc_choose")));
         String[][] svcs = {
-                {Track.SOURCE_YANDEX, "🎵 " + L10n.t("svc_yandex"), auth.isLoggedIn() ? ("✓ " + auth.getLogin()) : L10n.t("login_qr")},
-                {Track.SOURCE_SUBSONIC, "🌐 " + L10n.t("svc_subsonic"), subsonic.isConfigured() ? ("✓ " + subsonic.getUsername()) : L10n.t("connect_via_qr")},
-                {Track.SOURCE_SOUNDCLOUD, "☁ " + L10n.t("svc_soundcloud"), soundCloud.isConfigured() ? ("✓ " + soundCloud.getUsername()) : L10n.t("connect_via_qr")},
-                {Track.SOURCE_LOCAL, "📁 " + L10n.t("svc_offline"), L10n.t("upload_mp3_sub")}
+                {Track.SOURCE_YANDEX, L10n.t("svc_yandex"), auth.isLoggedIn() ? ("✓ " + auth.getLogin()) : L10n.t("login_qr")},
+                {Track.SOURCE_SUBSONIC, L10n.t("svc_subsonic"), subsonic.isConfigured() ? ("✓ " + subsonic.getUsername()) : L10n.t("connect_via_qr")},
+                {Track.SOURCE_SOUNDCLOUD, L10n.t("svc_soundcloud"), soundCloud.isConfigured() ? ("✓ " + soundCloud.getUsername()) : L10n.t("connect_via_qr")},
+                {Track.SOURCE_LOCAL, L10n.t("svc_offline"), L10n.t("upload_mp3_sub")}
         };
-        for (final String[] s : svcs) {
+        WatchUi.Glyph[] glyphs = {WatchUi.Glyph.WAVE, WatchUi.Glyph.SHUFFLE, WatchUi.Glyph.HEART, WatchUi.Glyph.FOLDER};
+        int[][] pals = {
+                {0xFF2EE58C, 0xFF0E7A48},
+                {0xFF56A8FF, 0xFF1D4ED8},
+                {0xFFFF6A00, 0xFFC2410C},
+                {0xFFA78BFA, 0xFF5B21B6}
+        };
+        for (int i = 0; i < svcs.length; i++) {
+            final String[] s = svcs[i];
             boolean cur = s[0].equals(activeService);
-            col.addView(makePill(s[1], s[2], cur ? C_ACCENT_DARK : C_CARD, cur ? C_ACCENT : C_TEXT, v -> {
-                setActiveService(s[0]);
-                toast(s[1]);
-                onBackPressed();
-            }));
+            int acc = WatchUi.sourceAccent(s[0]);
+            col.addView(makeCoverPill(s[1], s[2], glyphs[i], pals[i],
+                    cur ? ((acc & 0x00FFFFFF) | 0x26000000) : C_CARD,
+                    cur ? acc : C_TEXT,
+                    cur ? ((acc & 0x00FFFFFF) | 0x80000000) : 0x18FFFFFF,
+                    v -> {
+                        setActiveService(s[0]);
+                        toast(s[1]);
+                        onBackPressed();
+                    }));
         }
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
@@ -502,9 +720,9 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             col.addView(makePill("📲 Закинуть свои MP3", "С iPhone / Android / ПК",
                     C_ACCENT_DARK, C_ACCENT, v -> navigateTo(Screen.WIFI_UPLOAD)));
         } else {
-            col.addView(makePill("▶ Играть всё (" + all.size() + ")",
-                    "Все офлайн-треки подряд",
-                    C_ACCENT_DARK, C_ACCENT, v -> {
+            col.addView(makeCoverPill(L10n.tf("play_all", all.size()).replace("▶ ", ""),
+                    "Все офлайн-треки подряд", WatchUi.Glyph.PLAY, new int[]{0xFF2EE58C, 0xFF0F7A4A},
+                    C_ACCENT_DARK, C_ACCENT, 0x552EE58C, v -> {
                         if (player != null) {
                             player.setShuffleEnabled(false);
                             player.playQueue(all, 0, false);
@@ -521,10 +739,14 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
             for (final TrackStore.OfflineGroup g : groups) {
                 long mb = Math.max(1L, g.totalBytes / (1024 * 1024));
-                String icon = g.isLocal ? "📁 " : (TrackStore.GROUP_WAVE_OFFLINE.equals(g.title) ? "🌊 " : "♫ ");
-                col.addView(makePill(icon + g.title,
+                String cleanTitle = g.title.startsWith(TrackStore.LOCAL_FOLDER_PREFIX)
+                        ? g.title.substring(TrackStore.LOCAL_FOLDER_PREFIX.length()) : g.title;
+                WatchUi.Glyph gl = TrackStore.GROUP_WAVE_OFFLINE.equals(g.title) ? WatchUi.Glyph.WAVE
+                        : (g.isLocal ? WatchUi.Glyph.FOLDER : null);
+                int[] customPal = TrackStore.GROUP_WAVE_OFFLINE.equals(g.title) ? new int[]{0xFF38BDF8, 0xFF1D4ED8} : null;
+                col.addView(makeCoverPill(cleanTitle,
                         g.tracks.size() + " треков • " + mb + " МБ",
-                        C_CARD, C_TEXT, v -> {
+                        gl, customPal, C_CARD, C_TEXT, 0x18FFFFFF, v -> {
                             currentOfflineGroup = g;
                             navigateTo(Screen.OFFLINE_GROUP);
                         }));
@@ -636,7 +858,9 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         } else {
             for (Track.Playlist p : cachedPlaylists) {
                 String sub = p.trackCount >= 0 ? (p.trackCount + " треков") : "Коллекция";
-                col.addView(makePill((p.isLikes ? "♥ " : "♫ ") + p.title, sub, C_CARD, C_TEXT,
+                WatchUi.Glyph gl = p.isLikes ? WatchUi.Glyph.HEART : null;
+                int[] customPal = p.isLikes ? new int[]{0xFFF43F5E, 0xFFFB923C} : null;
+                col.addView(makeCoverPill(p.title, sub, gl, customPal, C_CARD, C_TEXT, 0x18FFFFFF,
                         v -> openPlaylistTracks(p)));
             }
         }
@@ -962,78 +1186,88 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         renderedPlayerTrackId = cur != null ? cur.id : "";
         crownVolAccum = 0f;
 
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(C_BG);
+        String srcKey = cur != null ? cur.source : activeService;
+        int accColor = WatchUi.sourceAccent(srcKey);
 
-        // Perimeter circular progress arc around the 466x466 round watch bezel
-        playerArcView = new ArcProgressView(this);
-        frame.addView(playerArcView, new FrameLayout.LayoutParams(
+        // Liquid Aura background tinted by active music source
+        playerAuraFrame = new WatchUi.AuraFrameLayout(this, WatchUi.sourceAuraColor(srcKey), 0.16f);
+
+        // Right-edge crown volume arc overlay (fades in on crown scroll or +/- tap)
+        playerVolArc = new WatchUi.CrownVolumeArcView(this);
+        playerAuraFrame.addView(playerVolArc, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dp(18), dp(11), dp(18), dp(14));
+        col.setPadding(dp(16), dp(14), dp(16), dp(10));
 
-        // Row 1: Compact status + time ("● ОФЛАЙН • 1:12/3:19")
+        // Row 1: Compact status + time ("● ОФЛАЙН • 1:24/3:19")
         playerStatusTimeView = new TextView(this);
-        playerStatusTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        playerStatusTimeView.setTextColor(C_ACCENT);
+        playerStatusTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        playerStatusTimeView.setTypeface(null, Typeface.BOLD);
+        playerStatusTimeView.setTextColor(accColor);
         playerStatusTimeView.setGravity(Gravity.CENTER);
         playerStatusTimeView.setSingleLine(true);
         col.addView(playerStatusTimeView);
 
-        // Row 2 & 3: Title & Artist
+        // Row 2 & 3: Bold Title & Crisp Artist
         playerTitleView = new TextView(this);
         playerTitleView.setText(cur != null ? cur.title : "Нет трека");
-        playerTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        playerTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         playerTitleView.setTypeface(null, Typeface.BOLD);
         playerTitleView.setTextColor(C_TEXT);
         playerTitleView.setSingleLine(true);
         playerTitleView.setEllipsize(TextUtils.TruncateAt.END);
         playerTitleView.setGravity(Gravity.CENTER);
-        playerTitleView.setPadding(dp(12), dp(1), dp(12), 0);
+        playerTitleView.setPadding(dp(10), dp(1), dp(10), 0);
         col.addView(playerTitleView);
 
         playerArtistView = new TextView(this);
         playerArtistView.setText(cur != null ? cur.artist : "");
-        playerArtistView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        playerArtistView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         playerArtistView.setTextColor(C_MUTED);
         playerArtistView.setSingleLine(true);
         playerArtistView.setEllipsize(TextUtils.TruncateAt.END);
         playerArtistView.setGravity(Gravity.CENTER);
-        playerArtistView.setPadding(dp(16), 0, dp(16), dp(4));
+        playerArtistView.setPadding(dp(14), 0, dp(14), dp(4));
         col.addView(playerArtistView);
 
-        // Row 4: Main transport [Prev 42dp] [Play/Pause 54dp] [Next 42dp]
+        // Row 4: Main transport [Prev 40dp] [RingPlayButton 66dp (with progress ring!)] [Next 40dp]
         LinearLayout ctrl = new LinearLayout(this);
         ctrl.setOrientation(LinearLayout.HORIZONTAL);
         ctrl.setGravity(Gravity.CENTER);
 
-        VectorIconBtn prevBtn = new VectorIconBtn(this, IconType.PREV, C_CARD, C_TEXT, v -> {
+        VectorIconBtn prevBtn = new VectorIconBtn(this, IconType.PREV, 0x1AFFFFFF, C_TEXT, v -> {
             if (player != null) player.prev();
         });
-        playerPlayBtn = new VectorIconBtn(this, IconType.PLAY, C_ACCENT, C_BG, v -> {
+        WatchUi.attachSpringTap(prevBtn);
+
+        playerRingPlayBtn = new WatchUi.RingPlayButton(this, v -> {
             if (player != null) player.togglePlayPause();
         });
-        VectorIconBtn nextBtn = new VectorIconBtn(this, IconType.NEXT, C_CARD, C_TEXT, v -> {
+        playerRingPlayBtn.setAccentColor(accColor);
+
+        VectorIconBtn nextBtn = new VectorIconBtn(this, IconType.NEXT, 0x1AFFFFFF, C_TEXT, v -> {
             if (player != null) player.next();
         });
+        WatchUi.attachSpringTap(nextBtn);
 
-        LinearLayout.LayoutParams mpMid = new LinearLayout.LayoutParams(dp(54), dp(54));
-        mpMid.setMargins(dp(14), 0, dp(14), 0);
-        ctrl.addView(prevBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        ctrl.addView(playerPlayBtn, mpMid);
-        ctrl.addView(nextBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout.LayoutParams mpMid = new LinearLayout.LayoutParams(dp(66), dp(66));
+        mpMid.setMargins(dp(10), 0, dp(10), 0);
+        ctrl.addView(prevBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        ctrl.addView(playerRingPlayBtn, mpMid);
+        ctrl.addView(nextBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
         col.addView(ctrl);
 
-        // Row 5: Track actions
+        // Row 5: Bottom edge-hugging glass pill with actions (Dislike / Trash-Download / Like)
         playerActionsRow = new LinearLayout(this);
         playerActionsRow.setOrientation(LinearLayout.HORIZONTAL);
         playerActionsRow.setGravity(Gravity.CENTER);
-        playerActionsRow.setPadding(0, dp(5), 0, 0);
+        playerActionsRow.setBackground(WatchUi.roundBg(0x18FFFFFF, 0x22FFFFFF, dp(1), dp(99)));
+        playerActionsRow.setPadding(dp(8), dp(3), dp(8), dp(3));
 
-        playerDislikeBtn = new VectorIconBtn(this, IconType.DISLIKE, C_CARD, C_MUTED, v -> {
+        playerDislikeBtn = new VectorIconBtn(this, IconType.DISLIKE, 0x00000000, C_MUTED, v -> {
             Track active = player != null ? player.getCurrentTrack() : null;
             if (active == null || !Track.SOURCE_YANDEX.equals(active.source) || !auth.isLoggedIn()) return;
             likedTrackIds.remove(active.id);
@@ -1043,44 +1277,53 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                 try { api.dislikeTrack(active.id); } catch (Throwable t) { DiagLog.e("API", "dislike err", t); }
             });
         });
+        WatchUi.attachSpringTap(playerDislikeBtn);
 
-        playerDownloadBtn = new VectorIconBtn(this, IconType.DOWNLOAD, C_CARD, C_ACCENT, v -> onToggleTrackDownload());
-        playerLikeBtn = new VectorIconBtn(this, IconType.HEART_OUTLINE, C_CARD, C_YELLOW, v -> onToggleTrackLike());
+        playerDownloadBtn = new VectorIconBtn(this, IconType.DOWNLOAD, 0x00000000, C_ACCENT, v -> onToggleTrackDownload());
+        WatchUi.attachSpringTap(playerDownloadBtn);
 
-        LinearLayout.LayoutParams actMid = new LinearLayout.LayoutParams(dp(34), dp(34));
-        actMid.setMargins(dp(12), 0, dp(12), 0);
-        playerActionsRow.addView(playerDislikeBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        playerLikeBtn = new VectorIconBtn(this, IconType.HEART_OUTLINE, 0x00000000, C_YELLOW, v -> onToggleTrackLike());
+        WatchUi.attachSpringTap(playerLikeBtn);
+
+        LinearLayout.LayoutParams actMid = new LinearLayout.LayoutParams(dp(30), dp(30));
+        actMid.setMargins(dp(6), 0, dp(6), 0);
+        playerActionsRow.addView(playerDislikeBtn, new LinearLayout.LayoutParams(dp(30), dp(30)));
         playerActionsRow.addView(playerDownloadBtn, actMid);
-        playerActionsRow.addView(playerLikeBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
-        col.addView(playerActionsRow);
+        playerActionsRow.addView(playerLikeBtn, new LinearLayout.LayoutParams(dp(30), dp(30)));
 
-        // Row 6: Compact volume + repeat/shuffle chip [ - ]  65%  [ + ]
+        LinearLayout.LayoutParams actRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        actRowLp.setMargins(0, dp(4), 0, 0);
+        col.addView(playerActionsRow, actRowLp);
+
+        // Row 6: Compact volume [- 70% +] + repeat/shuffle chip
         LinearLayout volRow = new LinearLayout(this);
         volRow.setOrientation(LinearLayout.HORIZONTAL);
         volRow.setGravity(Gravity.CENTER);
-        volRow.setPadding(0, dp(4), 0, 0);
+        volRow.setPadding(0, dp(3), 0, 0);
 
-        VectorIconBtn volDown = new VectorIconBtn(this, IconType.MINUS, C_CARD, C_TEXT, v -> stepVolume(-1));
+        VectorIconBtn volDown = new VectorIconBtn(this, IconType.MINUS, 0x18FFFFFF, C_TEXT, v -> stepVolume(-1));
+        WatchUi.attachSpringTap(volDown);
         playerVolView = new TextView(this);
-        playerVolView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        playerVolView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         playerVolView.setTypeface(null, Typeface.BOLD);
         playerVolView.setTextColor(C_MUTED);
         playerVolView.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams volTxtLp = new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT);
-        volTxtLp.setMargins(dp(5), 0, dp(5), 0);
-        VectorIconBtn volUp = new VectorIconBtn(this, IconType.PLUS, C_CARD, C_TEXT, v -> stepVolume(1));
+        LinearLayout.LayoutParams volTxtLp = new LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT);
+        volTxtLp.setMargins(dp(4), 0, dp(4), 0);
+        VectorIconBtn volUp = new VectorIconBtn(this, IconType.PLUS, 0x18FFFFFF, C_TEXT, v -> stepVolume(1));
+        WatchUi.attachSpringTap(volUp);
 
-        volRow.addView(volDown, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        volRow.addView(volDown, new LinearLayout.LayoutParams(dp(24), dp(24)));
         volRow.addView(playerVolView, volTxtLp);
-        volRow.addView(volUp, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        volRow.addView(volUp, new LinearLayout.LayoutParams(dp(24), dp(24)));
         col.addView(volRow);
 
-        // Crisp readable repeat/shuffle chip lifted well clear of the lower bezel
         playerModeChip = new TextView(this);
-        playerModeChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        playerModeChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
         playerModeChip.setTextColor(C_MUTED);
         playerModeChip.setGravity(Gravity.CENTER);
-        playerModeChip.setPadding(dp(8), dp(2), dp(8), dp(4));
+        playerModeChip.setPadding(dp(8), dp(1), dp(8), dp(2));
         playerModeChip.setOnClickListener(v -> {
             if (player != null) {
                 player.cycleRepeatMode();
@@ -1089,10 +1332,10 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         });
         col.addView(playerModeChip);
 
-        frame.addView(col, new FrameLayout.LayoutParams(
+        playerAuraFrame.addView(col, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Crown volume control (fixed direction)
+        // Crown volume control (shows right-edge CrownVolumeArcView!)
         col.setFocusable(true);
         col.setFocusableInTouchMode(true);
         col.requestFocus();
@@ -1113,7 +1356,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             return false;
         });
 
-        root.addView(frame);
+        root.addView(playerAuraFrame);
         updatePlayerActionButtons(cur);
         updatePlayerLiveViews();
         ui.post(playerTicker);
@@ -1136,16 +1379,26 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             playerDislikeBtn.setVisibility(isYandex ? View.VISIBLE : View.GONE);
         }
         boolean dl = isLocal || store.isDownloaded(cur.id);
+        int acc = WatchUi.sourceAccent(cur.source);
         if (playerDownloadBtn != null) {
             playerDownloadBtn.setVisibility(View.VISIBLE);
             playerDownloadBtn.setIconType(dl ? IconType.TRASH : IconType.DOWNLOAD);
-            playerDownloadBtn.setColors(dl ? C_DANGER : C_CARD, dl ? 0xFFFF7A85 : C_ACCENT);
+            playerDownloadBtn.setColors(dl ? 0x38FF5A78 : 0x00000000, dl ? 0xFFFF7A85 : acc);
         }
         if (playerLikeBtn != null) {
             playerLikeBtn.setVisibility((isYandex || isSubsonic) ? View.VISIBLE : View.GONE);
             boolean liked = likedTrackIds.contains(cur.id);
             playerLikeBtn.setIconType(liked ? IconType.HEART : IconType.HEART_OUTLINE);
-            playerLikeBtn.setColors(liked ? 0xFF3A3110 : C_CARD, C_YELLOW);
+            playerLikeBtn.setColors(liked ? 0x44FFCC00 : 0x00000000, C_YELLOW);
+        }
+        if (playerAuraFrame != null) {
+            playerAuraFrame.setAuraColor(WatchUi.sourceAuraColor(cur.source));
+        }
+        if (playerRingPlayBtn != null) {
+            playerRingPlayBtn.setAccentColor(acc);
+        }
+        if (playerStatusTimeView != null) {
+            playerStatusTimeView.setTextColor(acc);
         }
     }
 
@@ -1222,11 +1475,17 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private void stepVolume(int dir) {
         if (player == null) return;
         player.adjustVolume(dir);
+        int pct = player.getVolumePercent();
+        Track cur = player.getCurrentTrack();
+        int acc = WatchUi.sourceAccent(cur != null ? cur.source : activeService);
+        if (playerVolArc != null) playerVolArc.showVolume(pct, acc);
         if (playerVolView != null) {
-            playerVolView.setText(player.getVolumePercent() + "%");
+            playerVolView.setText(pct + "%");
             ui.postDelayed(() -> {
                 if (currentScreen == Screen.PLAYER && player != null && playerVolView != null) {
-                    playerVolView.setText(player.getVolumePercent() + "%");
+                    int p2 = player.getVolumePercent();
+                    playerVolView.setText(p2 + "%");
+                    if (playerVolArc != null) playerVolArc.showVolume(p2, acc);
                 }
             }, 160L);
         }
@@ -1234,18 +1493,16 @@ public final class MainActivity extends Activity implements PlayerService.StateL
 
     private void updatePlayerLiveViews() {
         if (player == null) return;
-        if (playerPlayBtn != null) {
-            playerPlayBtn.setIconType(player.isPlaying() ? IconType.PAUSE : IconType.PLAY);
-        }
         int pos = player.getPositionMs();
         int dur = player.getDurationMs();
+        float prog = (dur > 0) ? Math.max(0f, Math.min(1f, (float) pos / (float) dur)) : 0f;
+        if (playerRingPlayBtn != null) {
+            playerRingPlayBtn.setPlaying(player.isPlaying());
+            playerRingPlayBtn.setProgress(prog);
+        }
         if (playerStatusTimeView != null) {
             String src = player.isOfflineCurrent() ? "ОФЛАЙН" : player.getStatusText().toUpperCase(Locale.ROOT);
             playerStatusTimeView.setText("● " + src + " • " + fmtTime(pos) + "/" + fmtTime(dur));
-        }
-        if (playerArcView != null) {
-            float prog = (dur > 0) ? Math.max(0f, Math.min(1f, (float) pos / (float) dur)) : 0f;
-            playerArcView.setProgress(prog);
         }
         if (playerVolView != null) {
             playerVolView.setText(player.getVolumePercent() + "%");
@@ -1526,7 +1783,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }));
         }
 
-        col.addView(makeMutedNote("W-music v1.3.2"));
+        col.addView(makeMutedNote("W-music v2.0.0"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
@@ -1540,11 +1797,48 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     // ==================== UI BUILDERS & VECTOR VIEWS ====================
 
     private ScrollView makeRoundScroll() {
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(C_BG);
-        sv.setVerticalScrollBarEnabled(false);
-        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        return sv;
+        return new WatchUi.CurvedScrollView(this, WatchUi.sourceAuraColor(activeService));
+    }
+
+    private View makeCoverPill(String title, String subtitle, WatchUi.Glyph glyph, int[] customPal,
+                               int bgColor, int titleColor, int strokeColor, View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(WatchUi.roundBg(bgColor, strokeColor, dp(1), dp(16)));
+        row.setPadding(dp(9), dp(7), dp(11), dp(7));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(3), 0, dp(3));
+        row.setLayoutParams(lp);
+
+        row.addView(WatchUi.makeCoverBadge(this, title, glyph, customPal));
+
+        LinearLayout txtCol = new LinearLayout(this);
+        txtCol.setOrientation(LinearLayout.VERTICAL);
+        TextView t1 = new TextView(this);
+        t1.setText(title);
+        t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        t1.setTypeface(null, Typeface.BOLD);
+        t1.setTextColor(titleColor);
+        t1.setSingleLine(true);
+        t1.setEllipsize(TextUtils.TruncateAt.END);
+        txtCol.addView(t1);
+
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView t2 = new TextView(this);
+            t2.setText(subtitle);
+            t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            t2.setTextColor(C_MUTED);
+            t2.setSingleLine(true);
+            t2.setEllipsize(TextUtils.TruncateAt.END);
+            txtCol.addView(t2);
+        }
+        row.addView(txtCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        WatchUi.attachSpringTap(row);
+        if (click != null) row.setOnClickListener(click);
+        return row;
     }
 
     private LinearLayout makeCol() {

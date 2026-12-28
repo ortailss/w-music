@@ -100,6 +100,21 @@ public final class L10n {
         add("upd_adb_connect", "Connecting local ADB...", "Подключение к ADB...", "连接本地 ADB...", "Conectando ADB...", "Verbinde ADB...");
         add("upd_installing", "Installing update...", "Установка обновления...", "正在安装...", "Instalando...", "Installiere...");
         add("upd_confirm", "Confirm install on screen", "Подтвердите установку", "请在屏幕确认安装", "Confirma instalación", "Installation bestätigen");
+        // Radial Aura v2.0 compact home tile labels
+        add("tile_dl", "Offline", "Скачано", "已下载", "Offline", "Offline");
+        add("tile_all_tracks", "All tracks", "Все треки", "全部曲目", "Todo", "Alle Titel");
+        add("tile_wave", "My Wave", "Моя волна", "我的电台", "Mi Onda", "Mein Mix");
+        add("tile_wave_sub", "Moods", "Настроения", "心情电台", "Ánimo", "Stimmung");
+        add("tile_mix_day", "Daily Mix", "Микс дня", "随机电台", "Mix diario", "Tagesmix");
+        add("tile_sc_likes", "SC Likes", "Лайки SC", "SC 喜欢", "Likes SC", "SC Likes");
+        add("tile_quick", "Quick play", "Быстрый старт", "一键播放", "Inicio rápido", "Schnellstart");
+        add("tile_mp3_mix", "MP3 Mix", "Микс MP3", "随机本地", "Mix MP3", "MP3-Mix");
+        add("tile_shuffle_sub", "Shuffle", "Вперемешку", "随机播放", "Aleatorio", "Zufällig");
+        add("tile_folders", "Folders", "Папки", "文件夹", "Carpetas", "Ordner");
+        add("tile_wifi_qr", "Wi-Fi MP3", "Wi-Fi MP3", "Wi-Fi 传歌", "Wi-Fi MP3", "Wi-Fi MP3");
+        add("tile_wifi_sub", "Folders QR", "Папки QR", "扫码传歌", "Carpetas QR", "Ordner QR");
+        add("tile_connect", "Connect", "Подключить", "扫码连接", "Conectar", "Verbinden");
+        add("tile_qr_sub", "Via QR", "По QR", "手机扫码", "Por QR", "Per QR");
     }
 
     private static void add(String key, String en, String ru, String zh, String es, String de) {

@@ -36,8 +36,8 @@
       "alternateName": ["W-music Watch", "Яндекс Музыка для Huawei Watch 3 / 4"],
       "applicationCategory": "MusicApplication",
       "operatingSystem": "HarmonyOS 2, HarmonyOS 3, HarmonyOS 4, Android 10+, Wear OS 2, Wear OS 3, Wear OS 4, Wear OS 5",
-      "softwareVersion": "1.3.2",
-      "fileSize": "173KB",
+      "softwareVersion": "2.0.0",
+      "fileSize": "185KB",
       "inLanguage": ["ru", "en", "zh", "es", "de"],
       "url": "https://ortailss.github.io/w-music/",
       "downloadUrl": "https://github.com/ortailss/w-music/releases/latest/download/W-music.apk",
@@ -157,28 +157,31 @@
   }
   .watch-glow{
     position:absolute;inset:0;border-radius:50%;pointer-events:none;
-    background:radial-gradient(circle at 50% 42%, var(--w-glow, rgba(46,229,140,.18)), transparent 68%);
+    background:radial-gradient(circle at 50% 18%, var(--w-glow, rgba(46,229,140,.34)), transparent 66%);
     transition:background .28s ease;
   }
-  .watch-arc{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);pointer-events:none}
+  .watch-vol-arc{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);pointer-events:none}
   .watch-arc-fill{transition:stroke .25s ease, stroke-dashoffset .35s ease}
-  .watch-mock .st{font-size:10px;color:var(--w-accent,#2ee58c);font-weight:700;letter-spacing:.03em;margin-bottom:2px;position:relative;transition:color .25s}
-  .watch-mock .tr{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:178px;position:relative}
-  .watch-mock .ar{font-size:11px;color:#b2c0d3;margin-bottom:9px;position:relative}
-  .watch-mock .ctrls{display:flex;align-items:center;gap:13px;margin-bottom:8px;position:relative}
-  .wbtn{width:40px;height:40px;border-radius:50%;background:#1a1d24;display:grid;place-items:center;border:none;padding:0;cursor:pointer;transition:transform .12s, background .2s, box-shadow .25s}
+  .watch-mock .st{font-size:10px;color:var(--w-accent,#2ee58c);font-weight:800;letter-spacing:.03em;margin-bottom:2px;position:relative;transition:color .25s}
+  .watch-mock .tr{font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:176px;position:relative}
+  .watch-mock .ar{font-size:11px;color:#cddae8;margin-bottom:8px;position:relative}
+  .watch-mock .ctrls{display:flex;align-items:center;gap:12px;margin-bottom:8px;position:relative}
+  .wbtn{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.10);display:grid;place-items:center;border:none;padding:0;cursor:pointer;transition:transform .12s, background .2s, border-radius .2s, box-shadow .25s}
   .wbtn:active{transform:scale(.93)}
-  .wbtn.big{width:54px;height:54px;background:var(--w-accent,#2ee58c);box-shadow:0 6px 20px var(--w-shadow, rgba(46,229,140,.3))}
-  .wbtn.sm{width:33px;height:33px;background:#1a1d24}
-  .wbtn.sm.liked{background:#3a3110}
-  .wbtn.sm.starred{background:#122b44}
-  .wbtn.sm.del{background:#321720}
+  .play-ring-wrap{position:relative;width:76px;height:76px;display:grid;place-items:center}
+  .play-ring-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .wbtn.big{width:58px;height:58px;border-radius:21px;background:#ffffff;box-shadow:0 8px 24px var(--w-shadow, rgba(46,229,140,.38))}
+  .wbtn.big.paused{border-radius:50%}
+  .wbtn.sm{width:30px;height:30px;background:transparent}
+  .wbtn.sm.liked{background:rgba(255,204,0,.22)}
+  .wbtn.sm.starred{background:rgba(86,168,255,.22)}
+  .wbtn.sm.del{background:rgba(255,90,120,.20)}
   .wbtn.sm.dl{background:var(--w-accent-dim, #102b1f)}
-  .wbtn.xs{width:25px;height:25px;background:#1a1d24}
+  .wbtn.xs{width:24px;height:24px;background:rgba(255,255,255,.10)}
   .wbtn.hidden{display:none}
-  .watch-mock .acts{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:7px;min-height:33px;position:relative}
+  .watch-mock .acts{display:inline-flex;align-items:center;justify-content:center;gap:10px;margin-bottom:6px;min-height:34px;padding:3px 12px;border-radius:999px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.12);position:relative}
   .watch-mock .vol{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:#c2cfdf;position:relative}
-  .watch-mock .mode{font-size:9.5px;color:#93a4ba;margin-top:3px;position:relative}
+  .watch-mock .mode{font-size:9.5px;color:#9eb0c4;margin-top:2px;position:relative}
   .swatches{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:340px}
   .sw{
     border:1px solid #2c3b52;background:#121822;color:var(--muted);
@@ -251,13 +254,12 @@
       <div class="watch-body" id="watchMock">
         <div class="watch-crown"></div>
         <div class="watch-btn-low"></div>
-        <div class="watch-mock" aria-label="W-music Watch Player UI">
+        <div class="watch-mock" aria-label="W-music v2.0 Radial Aura Player UI">
           <div class="watch-glow"></div>
-          <!-- Perimeter circular progress arc matching ArcProgressView -->
-          <svg class="watch-arc" viewBox="0 0 260 260" fill="none">
-            <circle cx="130" cy="130" r="125" stroke="#182026" stroke-width="4"/>
-            <circle id="wArcFill" class="watch-arc-fill" cx="130" cy="130" r="125" stroke="#2ee58c" stroke-width="4" stroke-linecap="round"
-                    stroke-dasharray="785.4" stroke-dashoffset="420" transform="rotate(-90 130 130)"/>
+          <!-- Right-edge crown volume arc matching CrownVolumeArcView -->
+          <svg class="watch-vol-arc" viewBox="0 0 260 260" fill="none">
+            <path d="M 241 72 A 122 122 0 0 1 241 188" stroke="rgba(255,255,255,.15)" stroke-width="4.5" stroke-linecap="round"/>
+            <path id="wVolArc" d="M 247 106 A 122 122 0 0 1 241 188" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
           </svg>
           <div class="st" id="wStatus">● ОФЛАЙН • 1:24/3:19</div>
           <div class="tr" id="wTitle">Midnight Drive</div>
@@ -269,15 +271,22 @@
                 <path d="M19 5.5L9.2 12L19 18.5V5.5Z"/>
               </svg>
             </button>
-            <button type="button" class="wbtn big" id="wPlayBtn" aria-label="Play/Pause" onclick="togglePlay()">
-              <svg id="wIconPause" width="23" height="23" viewBox="0 0 24 24" fill="#000">
-                <rect x="6" y="4.5" width="4.4" height="15" rx="1.6"/>
-                <rect x="13.6" y="4.5" width="4.4" height="15" rx="1.6"/>
+            <div class="play-ring-wrap">
+              <svg class="play-ring-svg" viewBox="0 0 76 76" fill="none">
+                <circle cx="38" cy="38" r="35" stroke="rgba(255,255,255,.16)" stroke-width="4"/>
+                <circle id="wArcFill" class="watch-arc-fill" cx="38" cy="38" r="35" stroke="#2ee58c" stroke-width="4" stroke-linecap="round"
+                        stroke-dasharray="220" stroke-dashoffset="112" transform="rotate(-90 38 38)"/>
               </svg>
-              <svg id="wIconPlay" width="23" height="23" viewBox="0 0 24 24" fill="#000" style="display:none">
-                <path d="M7.5 4.8L19.5 12L7.5 19.2V4.8Z"/>
-              </svg>
-            </button>
+              <button type="button" class="wbtn big" id="wPlayBtn" aria-label="Play/Pause" onclick="togglePlay()">
+                <svg id="wIconPause" width="23" height="23" viewBox="0 0 24 24" fill="#05110b">
+                  <rect x="6" y="4.5" width="4.4" height="15" rx="1.6"/>
+                  <rect x="13.6" y="4.5" width="4.4" height="15" rx="1.6"/>
+                </svg>
+                <svg id="wIconPlay" width="23" height="23" viewBox="0 0 24 24" fill="#05110b" style="display:none">
+                  <path d="M7.5 4.8L19.5 12L7.5 19.2V4.8Z"/>
+                </svg>
+              </button>
+            </div>
             <button type="button" class="wbtn" aria-label="Next" onclick="cycleSource(1)">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="#fff">
                 <path d="M5 5.5L14.8 12L5 18.5V5.5Z"/>
@@ -376,7 +385,7 @@
       <ol class="steps">
         <li data-i="win_1">Ничего доустанавливать не нужно — работает в стандартном PowerShell Windows 10/11 (Win + X → Терминал / PowerShell):</li>
       </ol>
-      <pre id="cmd-win">[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v1.3.2/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'22855f61bce7ec6d12d7228419a0540066c98403d6eb82f5b8bdfa5ba4ffddf5'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))</pre>
+      <pre id="cmd-win">[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.0.0/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'9593b29e9827bfe91e32a39f59baf53199bd6ca2ceb24ed2c6f0d3da29f460fc'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))</pre>
       <button class="copy-btn" onclick="copyText('cmd-win',this)" data-i="copy">Скопировать команду</button>
       <p style="color:var(--muted);font-size:13px;margin-top:10px" data-i="win_2">Скрипт сам найдёт часы в Wi-Fi (Enter для повторного поиска), временно скачает официальный Google ADB, установит W-music, выдаст права на фон и удалит временные файлы.</p>
     </div>
@@ -385,7 +394,7 @@
       <ol class="steps">
         <li data-i="mac_1">Ничего доустанавливать не нужно — откройте стандартный Терминал (macOS / Linux) и вставьте:</li>
       </ol>
-      <pre id="cmd-mac">f=$(mktemp) &amp;&amp; curl -fsSL https://github.com/ortailss/w-music/releases/download/v1.3.2/install.sh -o "$f" &amp;&amp; [ "$( (sha256sum "$f" 2&gt;/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "38401b73ea94fc48f291105b27d5c33f57e6ad3078c1c684f7b9a580910df597" ] &amp;&amp; sh "$f" &lt; /dev/tty; rm -f "$f"</pre>
+      <pre id="cmd-mac">f=$(mktemp) &amp;&amp; curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.0.0/install.sh -o "$f" &amp;&amp; [ "$( (sha256sum "$f" 2&gt;/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "d25c0c3d061f1d948c59a9920538df6d1b27dd595802e70e7e97072014868e93" ] &amp;&amp; sh "$f" &lt; /dev/tty; rm -f "$f"</pre>
       <button class="copy-btn" onclick="copyText('cmd-mac',this)" data-i="copy">Скопировать команду</button>
       <p style="color:var(--muted);font-size:13px;margin-top:10px" data-i="mac_2">Подтвердите запрос отладки на экране часов («Всегда разрешать» → ОК). После установки выключите «Отладку по Wi-Fi» ради батареи.</p>
     </div>
@@ -400,14 +409,14 @@
         </li>
         <li data-i="ios_2">Выключите VPN, разрешите a-Shell «Локальную сеть» в Настройках iPhone и вставьте команду:</li>
       </ol>
-      <pre id="cmd-ios">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v1.3.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
+      <pre id="cmd-ios">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.0.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
       <button class="copy-btn" onclick="copyText('cmd-ios',this)" data-i="copy">Скопировать команду</button>
     </div>
 
     <div id="tab-android" class="panel">
       <ol class="steps">
         <li><span data-i="and_1">Через Termux (автоматически в 1 команду):</span> <a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener">Termux (F-Droid) ↗</a> → <code>pkg install python</code> →
-          <pre id="cmd-and">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v1.3.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
+          <pre id="cmd-and">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.0.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
           <button class="copy-btn" onclick="copyText('cmd-and',this)" data-i="copy">Скопировать команду</button>
         </li>
         <li style="margin-top:12px"><span data-i="and_2">Или вручную через Bugjaeger / WearPlay:</span>
@@ -522,7 +531,7 @@
 const I18N = {
   ru: {
     nav_sources:"Источники", nav_install:"Установка", nav_devices:"Часы", nav_sec:"Безопасность", nav_faq:"FAQ",
-    badge:"v1.3.2 • ~173 КБ • 5 языков • Без Google-сервисов",
+    badge:"v2.0.0 • ~185 КБ • 5 языков • Без Google-сервисов",
     sw_ym:"Яндекс Музыка", sw_loc:"Локально (MP3)",
     st_offline:"ОФЛАЙН", st_stream:"СТРИМ", st_local:"ЛОКАЛЬНО",
     m_all:"Повтор всех", m_shuf:"Вперемешку", m_one:"Повтор трека",
@@ -581,7 +590,7 @@ const I18N = {
   },
   en: {
     nav_sources:"Sources", nav_install:"Install", nav_devices:"Watches", nav_sec:"Security", nav_faq:"FAQ",
-    badge:"v1.3.2 • ~173 KB • 5 Languages • Zero GMS",
+    badge:"v2.0.0 • ~185 KB • 5 Languages • Zero GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repeat all", m_shuf:"Shuffle", m_one:"Repeat one",
@@ -640,7 +649,7 @@ const I18N = {
   },
   zh: {
     nav_sources:"音乐源", nav_install:"安装", nav_devices:"支持型号", nav_sec:"安全", nav_faq:"常见问题",
-    badge:"v1.3.2 • ~173 KB • 5 种语言 • 无需 GMS",
+    badge:"v2.0.0 • ~185 KB • 5 种语言 • 无需 GMS",
     sw_ym:"Yandex 音乐", sw_loc:"本地 MP3",
     st_offline:"离线", st_stream:"在线", st_local:"本地",
     m_all:"列表循环", m_shuf:"随机播放", m_one:"单曲循环",
@@ -698,7 +707,7 @@ const I18N = {
   },
   es: {
     nav_sources:"Fuentes", nav_install:"Instalar", nav_devices:"Relojes", nav_sec:"Seguridad", nav_faq:"FAQ",
-    badge:"v1.3.2 • ~173 KB • 5 idiomas • Sin GMS",
+    badge:"v2.0.0 • ~185 KB • 5 idiomas • Sin GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repetir todo", m_shuf:"Aleatorio", m_one:"Repetir una",
@@ -756,7 +765,7 @@ const I18N = {
   },
   de: {
     nav_sources:"Quellen", nav_install:"Installation", nav_devices:"Uhren", nav_sec:"Sicherheit", nav_faq:"FAQ",
-    badge:"v1.3.2 • ~173 KB • 5 Sprachen • Ohne GMS",
+    badge:"v2.0.0 • ~185 KB • 5 Sprachen • Ohne GMS",
     sw_ym:"Yandex Music", sw_loc:"Lokal (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOKAL",
     m_all:"Alle wiederholen", m_shuf:"Zufällig", m_one:"Titel wiederholen",
@@ -823,8 +832,8 @@ let latestTag = null;
 const SOURCE_PRESETS = {
   yandex: {
     accent: '#2ee58c', accentDim: '#102b1f',
-    glow: 'rgba(46,229,140,.18)', shadow: 'rgba(46,229,140,.30)',
-    dashOffset: 420,
+    glow: 'rgba(46,229,140,.34)', shadow: 'rgba(46,229,140,.38)',
+    dashOffset: 112,
     stKey: 'st_offline', time: '1:24/3:19',
     title: 'Midnight Drive', arKey: 'ym_ar',
     dislike: true, cached: true, likeType: 'heart',
@@ -832,8 +841,8 @@ const SOURCE_PRESETS = {
   },
   soundcloud: {
     accent: '#ff6a00', accentDim: '#2d180a',
-    glow: 'rgba(255,106,0,.20)', shadow: 'rgba(255,106,0,.32)',
-    dashOffset: 520,
+    glow: 'rgba(255,106,0,.36)', shadow: 'rgba(255,106,0,.40)',
+    dashOffset: 145,
     stKey: 'st_stream', time: '0:52/2:48',
     title: 'Sunset Tape (Flip)', arFixed: 'SoundCloud • 128 kbps',
     dislike: false, cached: false, likeType: 'heart',
@@ -841,8 +850,8 @@ const SOURCE_PRESETS = {
   },
   subsonic: {
     accent: '#56a8ff', accentDim: '#10233a',
-    glow: 'rgba(86,168,255,.20)', shadow: 'rgba(86,168,255,.32)',
-    dashOffset: 345,
+    glow: 'rgba(86,168,255,.36)', shadow: 'rgba(86,168,255,.40)',
+    dashOffset: 94,
     stKey: 'st_offline', time: '2:10/4:05',
     title: 'Starlight (FLAC)', arFixed: 'Navidrome • 320 kbps',
     dislike: false, cached: true, likeType: 'star',
@@ -850,8 +859,8 @@ const SOURCE_PRESETS = {
   },
   local: {
     accent: '#a78bfa', accentDim: '#201836',
-    glow: 'rgba(167,139,250,.20)', shadow: 'rgba(167,139,250,.32)',
-    dashOffset: 535,
+    glow: 'rgba(167,139,250,.36)', shadow: 'rgba(167,139,250,.40)',
+    dashOffset: 150,
     stKey: 'st_local', time: '1:08/3:42',
     title: "Block Rockin' Beats", arKey: 'loc_ar',
     dislike: false, cached: true, likeType: 'none',
@@ -925,6 +934,7 @@ function togglePlay(){
   isPlaying = !isPlaying;
   document.getElementById('wIconPause').style.display = isPlaying ? '' : 'none';
   document.getElementById('wIconPlay').style.display = isPlaying ? 'none' : '';
+  document.getElementById('wPlayBtn').classList.toggle('paused', !isPlaying);
 }
 function stepVol(d){
   curVol = Math.max(0, Math.min(100, curVol + d));
