@@ -79,6 +79,17 @@ public final class SecurityTest {
                 YouTubeMusicApi.extractPlaylistId("https://music.youtube.com/playlist?list=PL4fGSI1pDJn6PdL-nb0NaA0lAwyzsJ9XX&si=abc")));
         check("YTM rejects injection playlist ID", !YouTubeMusicApi.isSafePlaylistId("PL123&evil=1"));
         check("YTM parses duration", YouTubeMusicApi.parseDurationMs("3:45") == 225_000L && YouTubeMusicApi.parseDurationMs("1:02:03") == 3_723_000L);
+        check("YTM normalizes raw & Cookie: header", "SAPISID=abc/123; SID=xyz".equals(
+                YouTubeMusicApi.normalizeCookieInput("Cookie: SAPISID=abc/123; SID=xyz")));
+        check("YTM extracts cookie from Copy as cURL", "SAPISID=tok1; HSID=2".equals(
+                YouTubeMusicApi.normalizeCookieInput("curl 'https://music.youtube.com/youtubei/v1/browse' -H 'cookie: SAPISID=tok1; HSID=2' --compressed")));
+        check("YTM extracts SAPISID / 3PAPISID", "abc/123".equals(YouTubeMusicApi.extractSapisid("SID=1; SAPISID=abc/123; HSID=2"))
+                && "fb/999".equals(YouTubeMusicApi.extractSapisid("SID=1; __Secure-3PAPISID=fb/999")));
+        boolean crlfBlocked = false;
+        try { YouTubeMusicApi.normalizeCookieInput("SAPISID=abc\r\nX-Evil: 1"); } catch (SecurityException expected) { crlfBlocked = true; }
+        check("YTM blocks CRLF header injection in cookie", crlfBlocked);
+        String sh = YouTubeMusicApi.computeSapisidHash(1700000000L, "test_sapisid", "https://music.youtube.com");
+        check("YTM SAPISIDHASH format valid", sh.startsWith("SAPISIDHASH 1700000000_") && sh.length() == "SAPISIDHASH 1700000000_".length() + 40);
 
         // 5c. Jellyfin URL & itemId validation
         check("JF normalizes https URL", "https://jf.example.com".equals(JellyfinApi.normalizeAndValidateServerUrl("jf.example.com/")));

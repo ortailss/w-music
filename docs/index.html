@@ -36,8 +36,8 @@
       "alternateName": ["W-music Watch", "Яндекс Музыка для Huawei Watch 3 / 4"],
       "applicationCategory": "MusicApplication",
       "operatingSystem": "HarmonyOS 2, HarmonyOS 3, HarmonyOS 4, Android 10+, Wear OS 2, Wear OS 3, Wear OS 4, Wear OS 5",
-      "softwareVersion": "2.1.0",
-      "fileSize": "201KB",
+      "softwareVersion": "2.2.0",
+      "fileSize": "205KB",
       "inLanguage": ["ru", "en", "zh", "es", "de"],
       "url": "https://ortailss.github.io/w-music/",
       "downloadUrl": "https://github.com/ortailss/w-music/releases/latest/download/W-music.apk",
@@ -350,7 +350,7 @@
       </div>
       <div class="card">
         <h3>▶ YouTube Music</h3>
-        <p data-i="src_yt">Работает сразу без входа и без Google-сервисов: живые чарты, YT-миксы и радио, добавление любых публичных плейлистов или исполнителей через QR и сохранение в офлайн.</p>
+        <p data-i="src_yt">Работает сразу без входа и без Google-сервисов (чарты, YT-миксы, публичные плейлисты по QR) + опциональный вход по Cookie из браузера ПК для «Понравившихся», личных плейлистов и лайков ❤️.</p>
       </div>
       <div class="card">
         <h3>🪼 Jellyfin</h3>
@@ -395,7 +395,7 @@
       <ol class="steps">
         <li data-i="win_1">Ничего доустанавливать не нужно — работает в стандартном PowerShell Windows 10/11 (Win + X → Терминал / PowerShell):</li>
       </ol>
-      <pre id="cmd-win">[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.1.0/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'e9281a938e95d985ae2986f651bac6cf2465dd152936d08024eb7e87591ffa85'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))</pre>
+      <pre id="cmd-win">[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.2.0/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'27af46d26b3e77fa05583c7659181334bd5503847bdcb9ee5b7eed8b988323c9'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))</pre>
       <button class="copy-btn" onclick="copyText('cmd-win',this)" data-i="copy">Скопировать команду</button>
       <p style="color:var(--muted);font-size:13px;margin-top:10px" data-i="win_2">Скрипт сам найдёт часы в Wi-Fi (Enter для повторного поиска), временно скачает официальный Google ADB, установит W-music, выдаст права на фон и удалит временные файлы.</p>
     </div>
@@ -404,7 +404,7 @@
       <ol class="steps">
         <li data-i="mac_1">Ничего доустанавливать не нужно — откройте стандартный Терминал (macOS / Linux) и вставьте:</li>
       </ol>
-      <pre id="cmd-mac">f=$(mktemp) &amp;&amp; curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.1.0/install.sh -o "$f" &amp;&amp; [ "$( (sha256sum "$f" 2&gt;/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "4a42a0dff20f0056bbf126cd99e0158283b7c7e41a8cb9d0dccb1b55b880b921" ] &amp;&amp; sh "$f" &lt; /dev/tty; rm -f "$f"</pre>
+      <pre id="cmd-mac">f=$(mktemp) &amp;&amp; curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.2.0/install.sh -o "$f" &amp;&amp; [ "$( (sha256sum "$f" 2&gt;/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "6139429ab2998dbb96f5505d7282cbfbd5dbf9853b3d47d36edece4f3c95308d" ] &amp;&amp; sh "$f" &lt; /dev/tty; rm -f "$f"</pre>
       <button class="copy-btn" onclick="copyText('cmd-mac',this)" data-i="copy">Скопировать команду</button>
       <p style="color:var(--muted);font-size:13px;margin-top:10px" data-i="mac_2">Подтвердите запрос отладки на экране часов («Всегда разрешать» → ОК). После установки выключите «Отладку по Wi-Fi» ради батареи.</p>
     </div>
@@ -419,14 +419,14 @@
         </li>
         <li data-i="ios_2">Выключите VPN, разрешите a-Shell «Локальную сеть» в Настройках iPhone и вставьте команду:</li>
       </ol>
-      <pre id="cmd-ios">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.1.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
+      <pre id="cmd-ios">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.2.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
       <button class="copy-btn" onclick="copyText('cmd-ios',this)" data-i="copy">Скопировать команду</button>
     </div>
 
     <div id="tab-android" class="panel">
       <ol class="steps">
         <li><span data-i="and_1">Через Termux (автоматически в 1 команду):</span> <a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener">Termux (F-Droid) ↗</a> → <code>pkg install python</code> →
-          <pre id="cmd-and">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.1.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
+          <pre id="cmd-and">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.2.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
           <button class="copy-btn" onclick="copyText('cmd-and',this)" data-i="copy">Скопировать команду</button>
         </li>
         <li style="margin-top:12px"><span data-i="and_2">Или вручную через Bugjaeger / WearPlay:</span>
@@ -541,7 +541,7 @@
 const I18N = {
   ru: {
     nav_sources:"Источники", nav_install:"Установка", nav_devices:"Часы", nav_sec:"Безопасность", nav_faq:"FAQ",
-    badge:"v2.1.0 • ~201 КБ • 5 языков • Без Google-сервисов",
+    badge:"v2.2.0 • ~205 КБ • 5 языков • Без Google-сервисов",
     sw_ym:"Яндекс Музыка", sw_loc:"Локально (MP3)",
     st_offline:"ОФЛАЙН", st_stream:"СТРИМ", st_local:"ЛОКАЛЬНО",
     m_all:"Повтор всех", m_shuf:"Вперемешку", m_one:"Повтор трека",
@@ -551,7 +551,7 @@ const I18N = {
     cta_install:"Установить за 2 минуты", cta_apk:"Скачать W-music.apk ↗",
     sec_sources:"6 источников музыки — переключение в 1 тап",
     src_ym:"Вход по QR через Яндекс Паспорт (1 тап в Яндекс Go / Музыке), полные плейлисты, лайки/дизлайки, «Моя волна» с настроениями и колесо «Волна в дорогу» (5–100 треков).",
-    src_yt:"Работает сразу без входа и без Google-сервисов: живые чарты, YT-миксы и радио, добавление любых публичных плейлистов или исполнителей через QR и сохранение в офлайн.",
+    src_yt:"Работает сразу без входа и без Google-сервисов (чарты, YT-миксы, публичные плейлисты по QR) + опциональный вход по Cookie из браузера ПК для «Понравившихся», личных плейлистов и лайков ❤️.",
     src_jf:"Официальный открытый REST API: вход без пароля через Quick Connect (6-значный код) или по логину (хранит только токен), Избранное, Недавние, плейлисты, Random Mix и офлайн-загрузка.",
     src_sub:"Подключение любого OpenSubsonic / Navidrome / Airsonic сервера через QR-форму с телефона или ПК. Salted MD5 авторизация, плейлисты, Избранное, Random Mix и полный офлайн.",
     src_sc:"Укажите свой профиль SoundCloud через QR с телефона/ПК — слушайте лайки, треки и плейлисты и скачивайте их в память часов без DRM.",
@@ -602,7 +602,7 @@ const I18N = {
   },
   en: {
     nav_sources:"Sources", nav_install:"Install", nav_devices:"Watches", nav_sec:"Security", nav_faq:"FAQ",
-    badge:"v2.1.0 • ~201 KB • 5 Languages • Zero GMS",
+    badge:"v2.2.0 • ~205 KB • 5 Languages • Zero GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repeat all", m_shuf:"Shuffle", m_one:"Repeat one",
@@ -612,7 +612,7 @@ const I18N = {
     cta_install:"Install in 2 minutes", cta_apk:"Download W-music.apk ↗",
     sec_sources:"6 Music Sources — Switch in 1 Tap",
     src_ym:"1-tap QR login via Yandex Passport, full playlists, likes/dislikes, My Wave with moods, and Offline Wave count picker (5–100 tracks).",
-    src_yt:"Works immediately with zero login & zero GMS: live Charts, YT Mix radio, add any public YouTube / YT Music playlist or artist query via QR, and cache tracks offline.",
+    src_yt:"Works immediately with zero login & zero GMS (Charts, YT Mix, public playlists via QR) + optional PC browser Cookie sign-in for Liked Music, private playlists & ❤️ likes.",
     src_jf:"Official open REST API: passwordless Quick Connect (6-digit code) or login (token-only storage), Favorites, Recently Added, playlists, Random Mix & full offline downloads.",
     src_sub:"Connect any self-hosted OpenSubsonic / Navidrome / Airsonic server via phone/PC QR form. Salted MD5 auth, playlists, Starred, Random Mix & offline downloads.",
     src_sc:"Link your SoundCloud profile via QR from phone or PC — stream and download likes, tracks & playlists without DRM.",
@@ -663,7 +663,7 @@ const I18N = {
   },
   zh: {
     nav_sources:"音乐源", nav_install:"安装", nav_devices:"支持型号", nav_sec:"安全", nav_faq:"常见问题",
-    badge:"v2.1.0 • ~201 KB • 5 种语言 • 无需 GMS",
+    badge:"v2.2.0 • ~205 KB • 5 种语言 • 无需 GMS",
     sw_ym:"Yandex 音乐", sw_loc:"本地 MP3",
     st_offline:"离线", st_stream:"在线", st_local:"本地",
     m_all:"列表循环", m_shuf:"随机播放", m_one:"单曲循环",
@@ -723,7 +723,7 @@ const I18N = {
   },
   es: {
     nav_sources:"Fuentes", nav_install:"Instalar", nav_devices:"Relojes", nav_sec:"Seguridad", nav_faq:"FAQ",
-    badge:"v2.1.0 • ~201 KB • 5 idiomas • Sin GMS",
+    badge:"v2.2.0 • ~205 KB • 5 idiomas • Sin GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repetir todo", m_shuf:"Aleatorio", m_one:"Repetir una",
@@ -783,7 +783,7 @@ const I18N = {
   },
   de: {
     nav_sources:"Quellen", nav_install:"Installation", nav_devices:"Uhren", nav_sec:"Sicherheit", nav_faq:"FAQ",
-    badge:"v2.1.0 • ~201 KB • 5 Sprachen • Ohne GMS",
+    badge:"v2.2.0 • ~205 KB • 5 Sprachen • Ohne GMS",
     sw_ym:"Yandex Music", sw_loc:"Lokal (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOKAL",
     m_all:"Alle wiederholen", m_shuf:"Zufällig", m_one:"Titel wiederholen",

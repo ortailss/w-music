@@ -14,6 +14,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -34,7 +35,10 @@ import java.util.regex.Pattern;
 public final class YouTubeMusicApi {
     private static final String PREFS = "wmusic_ytmusic";
     private static final String KEY_SAVED_PLS = "saved_playlists_json";
+    private static final String KEY_COOKIE = "auth_cookie";
+    private static final String KEY_ACCOUNT = "account_name";
 
+    private static final String YTM_ORIGIN = "https://music.youtube.com";
     private static final String WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
     private static final String IOS_UA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
     private static final String IOS_CLIENT_VER = "20.10.4";
@@ -42,9 +46,11 @@ public final class YouTubeMusicApi {
 
     private static final long MAX_TRACK_BYTES = 80L * 1024 * 1024;
     private static final int MAX_HTTP_TEXT_BYTES = 5 * 1024 * 1024;
+    private static final int MAX_COOKIE_LEN = 12288;
     private static final Pattern VIDEO_ID_RE = Pattern.compile("^[A-Za-z0-9_-]{11}$");
     private static final Pattern PLAYLIST_ID_RE = Pattern.compile("^[A-Za-z0-9_-]{2,80}$");
     private static final Pattern URL_LIST_PARAM_RE = Pattern.compile("[?&]list=([A-Za-z0-9_-]{6,80})");
+    private static final Pattern CURL_COOKIE_RE = Pattern.compile("(?i)(?:-H\\s+['\"]cookie:\\s*|-b\\s+['\"])([^'\"\\r\\n]+)['\"]");
 
     private final SharedPreferences sp;
 
@@ -52,9 +58,59 @@ public final class YouTubeMusicApi {
         this.sp = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** YouTube Music works immediately even without saved playlists! */
+    /** YouTube Music works immediately even without signing in! */
     public boolean isConfigured() {
         return true;
+    }
+
+    public boolean isLoggedIn() {
+        String c = sp.getString(KEY_COOKIE, "");
+        return !c.isEmpty() && !extractSapisid(c).isEmpty();
+    }
+
+    public String getAccountName() {
+        return sp.getString(KEY_ACCOUNT, "");
+    }
+
+    public void logout() {
+        sp.edit().remove(KEY_COOKIE).remove(KEY_ACCOUNT).apply();
+    }
+
+    /**
+     * Optional browser cookie login (SAPISIDHASH) pasted from PC DevTools (raw cookie, "Cookie: ..." line, or Copy as cURL).
+     * Verifies session against music.youtube.com/youtubei/v1/account/account_menu and saves cookie in private SharedPreferences.
+     */
+    public String connectCookie(String rawInput) throws Exception {
+        String cookie = normalizeCookieInput(rawInput);
+        String sapisid = extractSapisid(cookie);
+        if (sapisid.isEmpty()) {
+            throw new IllegalArgumentException("Cookie must contain SAPISID or __Secure-3PAPISID from music.youtube.com");
+        }
+        JSONObject body = new JSONObject();
+        body.put("context", buildWebContext());
+        JSONObject res = ytMusicPostWithCookie("account/account_menu", body, cookie);
+        String account = extractActiveAccountName(res);
+        if (account.isEmpty()) {
+            throw new Exception("Cookie expired or not signed in to music.youtube.com");
+        }
+        sp.edit()
+                .putString(KEY_COOKIE, cookie)
+                .putString(KEY_ACCOUNT, account)
+                .apply();
+        DiagLog.i("YTM", "signed in account=" + account);
+        return account;
+    }
+
+    public void likeTrack(String trackId, boolean like) throws Exception {
+        if (!isLoggedIn()) throw new IllegalStateException("Not signed in to YouTube Music");
+        String vid = stripPrefix(trackId);
+        if (!isSafeVideoId(vid)) throw new SecurityException("Invalid videoId");
+        JSONObject target = new JSONObject();
+        target.put("videoId", vid);
+        JSONObject body = new JSONObject();
+        body.put("context", buildWebContext());
+        body.put("target", target);
+        ytMusicPost(like ? "like/like" : "like/removelike", body);
     }
 
     public int getSavedCount() {
@@ -110,11 +166,39 @@ public final class YouTubeMusicApi {
 
     public List<Track.Playlist> fetchPlaylists() throws Exception {
         List<Track.Playlist> out = new ArrayList<>();
-        // 1) User's saved YouTube Music playlists / custom mixes first
-        for (SavedEntry e : loadSavedEntries()) {
-            out.add(new Track.Playlist(e.kind, e.title, e.count, false));
+        Set<String> seenKinds = new LinkedHashSet<>();
+
+        // 1) Authenticated library: Liked Music + personal playlists!
+        if (isLoggedIn()) {
+            out.add(new Track.Playlist("ytpl:LM", L10n.t("ytm_likes"), -1, true));
+            seenKinds.add("ytpl:LM");
+            try {
+                JSONObject lib = ytMusicPost("browse", buildBrowseBody("FEmusic_liked_playlists"));
+                Map<String, String> found = new LinkedHashMap<>();
+                collectTwoRowPlaylists(lib, found);
+                for (Map.Entry<String, String> e : found.entrySet()) {
+                    String bid = e.getKey();
+                    if (bid.startsWith("VL")) {
+                        String plId = bid.substring(2);
+                        String kind = "ytpl:" + plId;
+                        if (isSafePlaylistId(plId) && seenKinds.add(kind)) {
+                            out.add(new Track.Playlist(kind, e.getValue(), -1, false));
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                DiagLog.w("YTM", "library browse err: " + t.getMessage());
+            }
         }
-        // 2) Live global/regional charts from YouTube Music (works anonymously!)
+
+        // 2) User's saved YouTube Music playlists / custom mixes (added via QR)
+        for (SavedEntry e : loadSavedEntries()) {
+            if (seenKinds.add(e.kind)) {
+                out.add(new Track.Playlist(e.kind, e.title, e.count, false));
+            }
+        }
+
+        // 3) Live global/regional charts from YouTube Music (works anonymously too!)
         try {
             JSONObject charts = ytMusicPost("browse", buildBrowseBody("FEmusic_charts"));
             Map<String, String> found = new LinkedHashMap<>();
@@ -124,8 +208,9 @@ public final class YouTubeMusicApi {
                 String bid = e.getKey();
                 if (bid.startsWith("VL")) {
                     String plId = bid.substring(2);
-                    if (isSafePlaylistId(plId)) {
-                        out.add(new Track.Playlist("ytpl:" + plId, e.getValue(), -1, added == 0));
+                    String kind = "ytpl:" + plId;
+                    if (isSafePlaylistId(plId) && seenKinds.add(kind)) {
+                        out.add(new Track.Playlist(kind, e.getValue(), -1, !isLoggedIn() && added == 0));
                         if (++added >= 8) break;
                     }
                 }
@@ -169,6 +254,17 @@ public final class YouTubeMusicApi {
      * or live YouTube Music Trending Charts!
      */
     public List<Track> fetchQuickMix() throws Exception {
+        if (isLoggedIn()) {
+            try {
+                List<Track> liked = fetchPlaylistTracks("ytpl:LM", L10n.t("ytm_likes"));
+                if (!liked.isEmpty()) {
+                    Track seed = liked.get(new java.util.Random().nextInt(Math.min(15, liked.size())));
+                    List<Track> radio = fetchRadioMix(stripPrefix(seed.id), "YT Mix");
+                    if (!radio.isEmpty()) return radio;
+                    return liked;
+                }
+            } catch (Throwable ignored) {}
+        }
         List<SavedEntry> saved = loadSavedEntries();
         if (!saved.isEmpty()) {
             List<Track> t = fetchPlaylistTracks(saved.get(0).kind, saved.get(0).title);
@@ -395,22 +491,114 @@ public final class YouTubeMusicApi {
     }
 
     private JSONObject ytMusicPost(String endpoint, JSONObject body) throws Exception {
+        return ytMusicPostWithCookie(endpoint, body, sp.getString(KEY_COOKIE, ""));
+    }
+
+    private JSONObject ytMusicPostWithCookie(String endpoint, JSONObject body, String cookie) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(
-                "https://music.youtube.com/youtubei/v1/" + endpoint + "?prettyPrint=false").openConnection();
+                YTM_ORIGIN + "/youtubei/v1/" + endpoint + "?prettyPrint=false").openConnection();
         c.setRequestMethod("POST");
         c.setConnectTimeout(10_000);
         c.setReadTimeout(15_000);
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
         c.setRequestProperty("User-Agent", WEB_UA);
-        c.setRequestProperty("Origin", "https://music.youtube.com");
-        c.setRequestProperty("Referer", "https://music.youtube.com/");
+        c.setRequestProperty("Origin", YTM_ORIGIN);
+        c.setRequestProperty("Referer", YTM_ORIGIN + "/");
+        if (cookie != null && !cookie.isEmpty()) {
+            String sapisid = extractSapisid(cookie);
+            if (!sapisid.isEmpty()) {
+                long ts = System.currentTimeMillis() / 1000L;
+                c.setRequestProperty("Cookie", cookie);
+                c.setRequestProperty("Authorization", computeSapisidHash(ts, sapisid, YTM_ORIGIN));
+                c.setRequestProperty("X-Origin", YTM_ORIGIN);
+                c.setRequestProperty("X-Goog-AuthUser", "0");
+            }
+        }
         byte[] b = body.toString().getBytes(StandardCharsets.UTF_8);
         c.setFixedLengthStreamingMode(b.length);
         try (OutputStream os = c.getOutputStream()) {
             os.write(b);
         }
         return readJsonResponse(c, "YTM " + endpoint);
+    }
+
+    public static String normalizeCookieInput(String raw) {
+        if (raw == null) throw new IllegalArgumentException("Empty cookie");
+        String s = raw.trim();
+        if (s.isEmpty()) throw new IllegalArgumentException("Empty cookie");
+        // Support pasting full "Copy as cURL" from browser DevTools
+        Matcher cm = CURL_COOKIE_RE.matcher(s);
+        if (cm.find()) {
+            s = cm.group(1).trim();
+        } else if (s.regionMatches(true, 0, "cookie:", 0, 7)) {
+            s = s.substring(7).trim();
+        }
+        if (s.length() > MAX_COOKIE_LEN) {
+            throw new IllegalArgumentException("Cookie too long");
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch < 0x20 || ch == 0x7F) {
+                throw new SecurityException("Invalid control character in cookie");
+            }
+        }
+        return s;
+    }
+
+    public static String extractSapisid(String cookie) {
+        if (cookie == null || cookie.isEmpty()) return "";
+        String fallback = "";
+        for (String part : cookie.split(";")) {
+            String p = part.trim();
+            int eq = p.indexOf('=');
+            if (eq <= 0) continue;
+            String k = p.substring(0, eq).trim();
+            String v = p.substring(eq + 1).trim();
+            if ("SAPISID".equals(k) && !v.isEmpty()) return v;
+            if ("__Secure-3PAPISID".equals(k) && !v.isEmpty()) fallback = v;
+        }
+        return fallback;
+    }
+
+    public static String computeSapisidHash(long timestampSec, String sapisid, String origin) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-1");
+        String input = timestampSec + " " + sapisid + " " + origin;
+        byte[] d = md.digest(input.getBytes(StandardCharsets.UTF_8));
+        StringBuilder sb = new StringBuilder(40);
+        for (byte b : d) sb.append(String.format(Locale.US, "%02x", b & 0xFF));
+        return "SAPISIDHASH " + timestampSec + "_" + sb;
+    }
+
+    private static String extractActiveAccountName(JSONObject root) {
+        String[] holder = {""};
+        findActiveAccountName(root, holder);
+        return holder[0];
+    }
+
+    private static void findActiveAccountName(Object node, String[] holder) {
+        if (!holder[0].isEmpty() || node == null) return;
+        if (node instanceof JSONObject) {
+            JSONObject obj = (JSONObject) node;
+            JSONObject hdr = obj.optJSONObject("activeAccountHeaderRenderer");
+            if (hdr != null) {
+                String name = readRunsText(hdr.optJSONObject("accountName"));
+                if (name.isEmpty()) name = readRunsText(hdr.optJSONObject("channelHandle"));
+                holder[0] = name.isEmpty() ? "YouTube Account" : name;
+                return;
+            }
+            JSONArray names = obj.names();
+            if (names != null) {
+                for (int i = 0; i < names.length(); i++) {
+                    findActiveAccountName(obj.opt(names.optString(i)), holder);
+                }
+            }
+        } else if (node instanceof JSONArray) {
+            JSONArray arr = (JSONArray) node;
+            for (int i = 0; i < arr.length(); i++) {
+                findActiveAccountName(arr.opt(i), holder);
+            }
+        }
     }
 
     private static JSONObject readJsonResponse(HttpURLConnection c, String label) throws Exception {

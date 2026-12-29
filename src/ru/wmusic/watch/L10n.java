@@ -90,6 +90,7 @@ public final class L10n {
         add("svc_offline", "Local MP3 only", "Только свои MP3", "仅本地音乐", "Solo MP3 locales", "Nur lokale MP3s");
         add("connect_via_qr", "Setup via phone/PC QR", "Настроить по QR с телефона/ПК", "扫码用手机/电脑配置", "Configurar por QR", "Per QR einrichten");
         add("ytm_ready_sub", "Charts + QR playlists", "Чарты + плейлисты по QR", "榜单 + 扫码添加歌单", "Éxitos + listas QR", "Charts + QR-Listen");
+        add("ytm_likes", "♥ YT Liked Music", "♥ Понравившиеся YT", "♥ YT 喜欢的音乐", "♥ Me gusta YT", "♥ YT Gefällt mir");
         add("jf_favorites", "♥ Jellyfin Favorites", "♥ Избранное Jellyfin", "♥ Jellyfin 收藏", "♥ Favoritos Jellyfin", "♥ Jellyfin Favoriten");
         add("jf_recent", "★ Recently Added", "★ Недавно добавлено", "★ 最近添加", "★ Recientes", "★ Kürzlich hinzugefügt");
         add("tile_yt_mix", "YT Mix", "YT Микс", "YT 电台", "Mix YT", "YT-Mix");

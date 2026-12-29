@@ -1,10 +1,10 @@
 # W-Music — Standalone Offline Music Player for Huawei Watch 3 / 4 & Wear OS
 
-> Ultra-lightweight (~201 KB, v2.1.0 Radial Aura UI), open-source standalone smartwatch music player designed for round AMOLED screens (466×466) with zero Google Play Services (GMS) dependency. Works on both **Huawei Watch 3 / 4** (HarmonyOS 2–4, paired with iPhone or Android) and **Wear OS 2 / 3 / 4 / 5** (Samsung Galaxy Watch, Google Pixel Watch, TicWatch, Xiaomi Watch 2, OnePlus Watch, Fossil, Oppo Watch). Supports **Yandex Music (Яндекс Музыка)**, **YouTube Music**, **Jellyfin** (Quick Connect & token auth), **Navidrome / Subsonic / OpenSubsonic**, **SoundCloud**, and uploading individual audio files or entire music folders (as watch playlists) over a 5-language token-protected Wi-Fi Companion.
+> Ultra-lightweight (~205 KB, v2.2.0 Radial Aura UI), open-source standalone smartwatch music player designed for round AMOLED screens (466×466) with zero Google Play Services (GMS) dependency. Works on both **Huawei Watch 3 / 4** (HarmonyOS 2–4, paired with iPhone or Android) and **Wear OS 2 / 3 / 4 / 5** (Samsung Galaxy Watch, Google Pixel Watch, TicWatch, Xiaomi Watch 2, OnePlus Watch, Fossil, Oppo Watch). Supports **Yandex Music (Яндекс Музыка)**, **YouTube Music**, **Jellyfin** (Quick Connect & token auth), **Navidrome / Subsonic / OpenSubsonic**, **SoundCloud**, and uploading individual audio files or entire music folders (as watch playlists) over a 5-language token-protected Wi-Fi Companion.
 
 - Official Website & 1-Line Installers: https://ortailss.github.io/w-music/
 - GitHub Repository (Source Code): https://github.com/ortailss/w-music
-- Latest Release (`W-music.apk`, v2.1.0): https://github.com/ortailss/w-music/releases/latest
+- Latest Release (`W-music.apk`, v2.2.0): https://github.com/ortailss/w-music/releases/latest
 - Bug Reports & Feature Requests (Issues): https://github.com/ortailss/w-music/issues
 - Languages supported in-app, Wi-Fi Companion & website: Russian (RU), English (EN), Chinese (中文), Spanish (ES), German (DE).
 
@@ -18,7 +18,7 @@
 
 2. **6 Switchable Music Sources (1 Tap in App):**
    - **Yandex Music (Яндекс Музыка):** 1-tap QR login via Yandex Passport (scan with phone camera → confirms in Yandex Go / Yandex Music; `ya.ru/device` fallback), full playlists, Liked tracks, Like/Dislike buttons, infinite My Wave ("Моя волна") with mood presets, and finger-drag Offline Wave count picker (5–100 tracks downloaded in one tap).
-   - **YouTube Music:** works immediately out of the box with zero login & zero GMS — live regional/global Charts, 1-tap YT Radio Mix, add any public YouTube / YouTube Music playlist URL or artist mix query via Wi-Fi QR, direct M4A (AAC) streaming & full offline downloads.
+   - **YouTube Music:** works immediately out of the box with zero login & zero GMS — live regional/global Charts, 1-tap YT Radio Mix, add any public YouTube / YouTube Music playlist URL or artist mix query via Wi-Fi QR, optional PC/browser Cookie (`SAPISIDHASH`) sign-in for Liked Music, private library playlists & in-player Likes, direct M4A (AAC) streaming & full offline downloads.
    - **Jellyfin:** official open REST API — passwordless **Quick Connect** (6-digit code) or username/password login (stores only AccessToken, never persists plaintext passwords), Favorites (with in-player Heart toggle), Recently Added, playlists, Random Mix & server-side transcoding for offline caching.
    - **Navidrome / Subsonic / OpenSubsonic:** connect any self-hosted server via phone/PC QR form (salted MD5 auth), browse playlists, Starred/Favorites, Random Mix, and cache DRM-free tracks offline.
    - **SoundCloud:** link your public SoundCloud profile via phone/PC QR form — stream and download likes, tracks, and playlists offline.
@@ -35,9 +35,9 @@
 
 ## Installation Methods (Release-Pinned + SHA-256 Verified)
 
-- **Windows (PowerShell 5.1 / 7+, 1 line, zero pre-installs):** `[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.1.0/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'e9281a938e95d985ae2986f651bac6cf2465dd152936d08024eb7e87591ffa85'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))`
-- **macOS / Linux (Terminal, 1 line, zero pre-installs):** `f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.1.0/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "4a42a0dff20f0056bbf126cd99e0158283b7c7e41a8cb9d0dccb1b55b880b921" ] && sh "$f" < /dev/tty; rm -f "$f"`
-- **iPhone (free a-Shell / a-Shell mini, 1 line):** `python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.1.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"`
+- **Windows (PowerShell 5.1 / 7+, 1 line, zero pre-installs):** `[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.2.0/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'27af46d26b3e77fa05583c7659181334bd5503847bdcb9ee5b7eed8b988323c9'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))`
+- **macOS / Linux (Terminal, 1 line, zero pre-installs):** `f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.2.0/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "6139429ab2998dbb96f5505d7282cbfbd5dbf9853b3d47d36edece4f3c95308d" ] && sh "$f" < /dev/tty; rm -f "$f"`
+- **iPhone (free a-Shell / a-Shell mini, 1 line):** `python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.2.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"`
 - **Android:** Termux (same 1-line Python command) or manual APK sideload (`W-music.apk`) via Bugjaeger / WearPlay / Wear Installer 2 (recommended for Wear OS 4/5).
 
 ## Security, Privacy & Updates

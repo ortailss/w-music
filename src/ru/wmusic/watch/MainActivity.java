@@ -546,7 +546,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     });
         } else if (Track.SOURCE_YTMUSIC.equals(activeService)) {
             int savedCnt = ytMusic.getSavedCount();
-            String sub = savedCnt > 0 ? ("★ " + savedCnt + " + Charts") : "Charts & Top";
+            String sub = ytMusic.isLoggedIn() ? ytMusic.getAccountName()
+                    : (savedCnt > 0 ? ("★ " + savedCnt + " + Charts") : "Charts & Top");
             tile3 = WatchUi.makeHomeTile(this,
                     WatchUi.Glyph.PLAYLIST, 0xFFFF5C78,
                     L10n.t("playlists"), C_TEXT, sub,
@@ -744,7 +745,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         col.addView(makeHeader(L10n.t("svc_choose")));
         String[][] svcs = {
                 {Track.SOURCE_YANDEX, L10n.t("svc_yandex"), auth.isLoggedIn() ? ("✓ " + auth.getLogin()) : L10n.t("login_qr")},
-                {Track.SOURCE_YTMUSIC, L10n.t("svc_ytmusic"), L10n.t("ytm_ready_sub")},
+                {Track.SOURCE_YTMUSIC, L10n.t("svc_ytmusic"), ytMusic.isLoggedIn() ? ("✓ " + ytMusic.getAccountName()) : L10n.t("ytm_ready_sub")},
                 {Track.SOURCE_JELLYFIN, L10n.t("svc_jellyfin"), jellyfin.isConfigured() ? ("✓ " + jellyfin.getUsername()) : L10n.t("connect_via_qr")},
                 {Track.SOURCE_SUBSONIC, L10n.t("svc_subsonic"), subsonic.isConfigured() ? ("✓ " + subsonic.getUsername()) : L10n.t("connect_via_qr")},
                 {Track.SOURCE_SOUNDCLOUD, L10n.t("svc_soundcloud"), soundCloud.isConfigured() ? ("✓ " + soundCloud.getUsername()) : L10n.t("connect_via_qr")},
@@ -1491,6 +1492,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         boolean isYandex = Track.SOURCE_YANDEX.equals(cur.source) && auth.isLoggedIn();
         boolean isSubsonic = Track.SOURCE_SUBSONIC.equals(cur.source) && subsonic.isConfigured();
         boolean isJellyfin = Track.SOURCE_JELLYFIN.equals(cur.source) && jellyfin.isConfigured();
+        boolean isYtAuthed = Track.SOURCE_YTMUSIC.equals(cur.source) && ytMusic.isLoggedIn();
 
         // Local tracks: hide Like & Dislike, keep ONLY Delete (trash) button!
         if (playerDislikeBtn != null) {
@@ -1504,7 +1506,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             playerDownloadBtn.setColors(dl ? 0x38FF5A78 : 0x00000000, dl ? 0xFFFF7A85 : acc);
         }
         if (playerLikeBtn != null) {
-            playerLikeBtn.setVisibility((isYandex || isSubsonic || isJellyfin) ? View.VISIBLE : View.GONE);
+            playerLikeBtn.setVisibility((isYandex || isSubsonic || isJellyfin || isYtAuthed) ? View.VISIBLE : View.GONE);
             boolean liked = likedTrackIds.contains(cur.id);
             playerLikeBtn.setIconType(liked ? IconType.HEART : IconType.HEART_OUTLINE);
             playerLikeBtn.setColors(liked ? 0x44FFCC00 : 0x00000000, C_YELLOW);
@@ -1578,7 +1580,9 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         updatePlayerActionButtons(active);
         netExec.execute(() -> {
             try {
-                if (Track.SOURCE_JELLYFIN.equals(active.source) && jellyfin.isConfigured()) {
+                if (Track.SOURCE_YTMUSIC.equals(active.source) && ytMusic.isLoggedIn()) {
+                    ytMusic.likeTrack(active.id, nowLiked);
+                } else if (Track.SOURCE_JELLYFIN.equals(active.source) && jellyfin.isConfigured()) {
                     jellyfin.setFavorite(active.id, nowLiked);
                 } else if (Track.SOURCE_SUBSONIC.equals(active.source)) {
                     subsonic.starTrack(active.id, nowLiked);
@@ -1813,7 +1817,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         final boolean hasNew = cachedUpdate != null && cachedUpdate.updateAvailable;
         final LinearLayout updPill = (LinearLayout) makePill(
                 hasNew ? L10n.tf("upd_avail", cachedUpdate.latestTag) : L10n.t("upd_check"),
-                "W-music v2.1.0 • GitHub Releases",
+                "W-music v2.2.0 • GitHub Releases",
                 hasNew ? C_ACCENT_DARK : C_CARD, hasNew ? C_ACCENT : C_TEXT, null);
         final TextView updTitleTv = (TextView) updPill.getChildAt(0);
         final TextView updSubTv = (TextView) updPill.getChildAt(1);
@@ -1906,6 +1910,15 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                 }));
             }
         } else if (Track.SOURCE_YTMUSIC.equals(activeService)) {
+            if (ytMusic.isLoggedIn()) {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.SWAP, 0xFFFF7A85,
+                        L10n.tf("logout", ytMusic.getAccountName()).replace("🚪 ", ""), C_DANGER, v -> {
+                    ytMusic.logout();
+                    cachedPlaylists = new ArrayList<>();
+                    toast("YouTube Music: вышли");
+                    render();
+                }));
+            }
             col.addView(makeIconSmallBtn(WatchUi.Glyph.QR, 0xFFFF5C78,
                     "YouTube Music (" + L10n.t("tile_qr_sub") + ")", 0xFF3A101C, v -> {
                 wifiCompanionMode = "ytmusic";
@@ -1970,7 +1983,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }
         }
 
-        col.addView(makeMutedNote("W-music v2.1.0"));
+        col.addView(makeMutedNote("W-music v2.2.0"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);
