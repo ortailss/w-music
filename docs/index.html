@@ -36,7 +36,7 @@
       "alternateName": ["W-music Watch", "Яндекс Музыка для Huawei Watch 3 / 4"],
       "applicationCategory": "MusicApplication",
       "operatingSystem": "HarmonyOS 2, HarmonyOS 3, HarmonyOS 4, Android 10+, Wear OS 2, Wear OS 3, Wear OS 4, Wear OS 5",
-      "softwareVersion": "2.2.1",
+      "softwareVersion": "2.2.2",
       "fileSize": "205KB",
       "inLanguage": ["ru", "en", "zh", "es", "de"],
       "url": "https://ortailss.github.io/w-music/",
@@ -395,7 +395,7 @@
       <ol class="steps">
         <li data-i="win_1">Ничего доустанавливать не нужно — работает в стандартном PowerShell Windows 10/11 (Win + X → Терминал / PowerShell):</li>
       </ol>
-      <pre id="cmd-win">[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.2.1/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'5d3990c0ada81ac13a3cc508787e0c3980cad5ebe08c39c5919d83c1e5c89eb5'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))</pre>
+      <pre id="cmd-win">[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.2.2/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'ef820bfeb557b61ecd614ac5e8606590b9f458e43ff77a79c33facbf2b380779'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))</pre>
       <button class="copy-btn" onclick="copyText('cmd-win',this)" data-i="copy">Скопировать команду</button>
       <p style="color:var(--muted);font-size:13px;margin-top:10px" data-i="win_2">Скрипт сам найдёт часы в Wi-Fi (Enter для повторного поиска), временно скачает официальный Google ADB, установит W-music, выдаст права на фон и удалит временные файлы.</p>
     </div>
@@ -404,7 +404,7 @@
       <ol class="steps">
         <li data-i="mac_1">Ничего доустанавливать не нужно — откройте стандартный Терминал (macOS / Linux) и вставьте:</li>
       </ol>
-      <pre id="cmd-mac">f=$(mktemp) &amp;&amp; curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.2.1/install.sh -o "$f" &amp;&amp; [ "$( (sha256sum "$f" 2&gt;/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "95605d50f4d3ded7a3594e3afbe14df0e94fd106c0f6f52dfd86f25b01c88647" ] &amp;&amp; sh "$f" &lt; /dev/tty; rm -f "$f"</pre>
+      <pre id="cmd-mac">f=$(mktemp) &amp;&amp; curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.2.2/install.sh -o "$f" &amp;&amp; [ "$( (sha256sum "$f" 2&gt;/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "3d950419d22e9ac57aee18056aa1015ec2b07e76a37f8a8d5be9efeb549803f3" ] &amp;&amp; sh "$f" &lt; /dev/tty; rm -f "$f"</pre>
       <button class="copy-btn" onclick="copyText('cmd-mac',this)" data-i="copy">Скопировать команду</button>
       <p style="color:var(--muted);font-size:13px;margin-top:10px" data-i="mac_2">Подтвердите запрос отладки на экране часов («Всегда разрешать» → ОК). После установки выключите «Отладку по Wi-Fi» ради батареи.</p>
     </div>
@@ -419,14 +419,14 @@
         </li>
         <li data-i="ios_2">Выключите VPN, разрешите a-Shell «Локальную сеть» в Настройках iPhone и вставьте команду:</li>
       </ol>
-      <pre id="cmd-ios">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.2.1/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
+      <pre id="cmd-ios">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.2.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
       <button class="copy-btn" onclick="copyText('cmd-ios',this)" data-i="copy">Скопировать команду</button>
     </div>
 
     <div id="tab-android" class="panel">
       <ol class="steps">
         <li><span data-i="and_1">Через Termux (автоматически в 1 команду):</span> <a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener">Termux (F-Droid) ↗</a> → <code>pkg install python</code> →
-          <pre id="cmd-and">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.2.1/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
+          <pre id="cmd-and">python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.2.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"</pre>
           <button class="copy-btn" onclick="copyText('cmd-and',this)" data-i="copy">Скопировать команду</button>
         </li>
         <li style="margin-top:12px"><span data-i="and_2">Или вручную через Bugjaeger / WearPlay:</span>
@@ -541,7 +541,7 @@
 const I18N = {
   ru: {
     nav_sources:"Источники", nav_install:"Установка", nav_devices:"Часы", nav_sec:"Безопасность", nav_faq:"FAQ",
-    badge:"v2.2.1 • ~205 КБ • 5 языков • Без Google-сервисов",
+    badge:"v2.2.2 • ~205 КБ • 5 языков • Без Google-сервисов",
     sw_ym:"Яндекс Музыка", sw_loc:"Локально (MP3)",
     st_offline:"ОФЛАЙН", st_stream:"СТРИМ", st_local:"ЛОКАЛЬНО",
     m_all:"Повтор всех", m_shuf:"Вперемешку", m_one:"Повтор трека",
@@ -602,7 +602,7 @@ const I18N = {
   },
   en: {
     nav_sources:"Sources", nav_install:"Install", nav_devices:"Watches", nav_sec:"Security", nav_faq:"FAQ",
-    badge:"v2.2.1 • ~205 KB • 5 Languages • Zero GMS",
+    badge:"v2.2.2 • ~205 KB • 5 Languages • Zero GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repeat all", m_shuf:"Shuffle", m_one:"Repeat one",
@@ -663,7 +663,7 @@ const I18N = {
   },
   zh: {
     nav_sources:"音乐源", nav_install:"安装", nav_devices:"支持型号", nav_sec:"安全", nav_faq:"常见问题",
-    badge:"v2.2.1 • ~205 KB • 5 种语言 • 无需 GMS",
+    badge:"v2.2.2 • ~205 KB • 5 种语言 • 无需 GMS",
     sw_ym:"Yandex 音乐", sw_loc:"本地 MP3",
     st_offline:"离线", st_stream:"在线", st_local:"本地",
     m_all:"列表循环", m_shuf:"随机播放", m_one:"单曲循环",
@@ -723,7 +723,7 @@ const I18N = {
   },
   es: {
     nav_sources:"Fuentes", nav_install:"Instalar", nav_devices:"Relojes", nav_sec:"Seguridad", nav_faq:"FAQ",
-    badge:"v2.2.1 • ~205 KB • 5 idiomas • Sin GMS",
+    badge:"v2.2.2 • ~205 KB • 5 idiomas • Sin GMS",
     sw_ym:"Yandex Music", sw_loc:"Local (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOCAL",
     m_all:"Repetir todo", m_shuf:"Aleatorio", m_one:"Repetir una",
@@ -783,7 +783,7 @@ const I18N = {
   },
   de: {
     nav_sources:"Quellen", nav_install:"Installation", nav_devices:"Uhren", nav_sec:"Sicherheit", nav_faq:"FAQ",
-    badge:"v2.2.1 • ~205 KB • 5 Sprachen • Ohne GMS",
+    badge:"v2.2.2 • ~205 KB • 5 Sprachen • Ohne GMS",
     sw_ym:"Yandex Music", sw_loc:"Lokal (MP3)",
     st_offline:"OFFLINE", st_stream:"STREAM", st_local:"LOKAL",
     m_all:"Alle wiederholen", m_shuf:"Zufällig", m_one:"Titel wiederholen",

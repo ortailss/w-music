@@ -81,8 +81,12 @@ public final class SecurityTest {
         check("YTM parses duration", YouTubeMusicApi.parseDurationMs("3:45") == 225_000L && YouTubeMusicApi.parseDurationMs("1:02:03") == 3_723_000L);
         check("YTM normalizes raw & Cookie: header", "SAPISID=abc/123; SID=xyz".equals(
                 YouTubeMusicApi.normalizeCookieInput("Cookie: SAPISID=abc/123; SID=xyz")));
-        check("YTM extracts cookie from Copy as cURL", "SAPISID=tok1; HSID=2".equals(
+        check("YTM extracts cookie from Copy as cURL (bash)", "SAPISID=tok1; HSID=2".equals(
                 YouTubeMusicApi.normalizeCookieInput("curl 'https://music.youtube.com/youtubei/v1/browse' -H 'cookie: SAPISID=tok1; HSID=2' --compressed")));
+        check("YTM extracts cookie from Copy as cURL (Windows cmd)", "SAPISID=tok2; HSID=3".equals(
+                YouTubeMusicApi.normalizeCookieInput("curl ^\"https://music.youtube.com/youtubei/v1/browse^\" ^ -H ^\"cookie: SAPISID=tok2; HSID=3^\"")));
+        check("YTM extracts cookie from Copy as fetch", "SAPISID=tok3; SID=4".equals(
+                YouTubeMusicApi.normalizeCookieInput("fetch(\"https://music.youtube.com/...\", {\"headers\": {\"cookie\": \"SAPISID=tok3; SID=4\"}})")));
         check("YTM extracts SAPISID / 3PAPISID", "abc/123".equals(YouTubeMusicApi.extractSapisid("SID=1; SAPISID=abc/123; HSID=2"))
                 && "fb/999".equals(YouTubeMusicApi.extractSapisid("SID=1; __Secure-3PAPISID=fb/999")));
         boolean crlfBlocked = false;

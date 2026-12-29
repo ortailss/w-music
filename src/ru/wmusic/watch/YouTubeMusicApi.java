@@ -55,7 +55,8 @@ public final class YouTubeMusicApi {
     private static final Pattern VIDEO_ID_RE = Pattern.compile("^[A-Za-z0-9_-]{11}$");
     private static final Pattern PLAYLIST_ID_RE = Pattern.compile("^[A-Za-z0-9_-]{2,80}$");
     private static final Pattern URL_LIST_PARAM_RE = Pattern.compile("[?&]list=([A-Za-z0-9_-]{6,80})");
-    private static final Pattern CURL_COOKIE_RE = Pattern.compile("(?i)(?:-H\\s+['\"]cookie:\\s*|-b\\s+['\"])([^'\"\\r\\n]+)['\"]");
+    private static final Pattern CURL_COOKIE_RE = Pattern.compile("(?i)(?:-H\\s+\\^?['\"]cookie:\\s*|-b\\s+\\^?['\"])([^'\"\\r\\n]+?)(?:\\^?['\"])");
+    private static final Pattern JSON_COOKIE_RE = Pattern.compile("(?i)[\"']cookie[\"']\\s*[:=]\\s*[\"']([^'\"\\r\\n]+)[\"']");
     private static final Pattern VISITOR_DATA_RE = Pattern.compile("\"(Cg[A-Za-z0-9_%-]{15,})\"");
     private static final Pattern HLS_URI_RE = Pattern.compile("URI=\"([^\"]+)\"");
 
@@ -660,12 +661,21 @@ public final class YouTubeMusicApi {
         if (raw == null) throw new IllegalArgumentException("Empty cookie");
         String s = raw.trim();
         if (s.isEmpty()) throw new IllegalArgumentException("Empty cookie");
-        // Support pasting full "Copy as cURL" from browser DevTools
+        boolean isCmdCurl = s.contains("^\"");
+        // Support pasting full "Copy as cURL" (bash or Windows cmd), "Copy as fetch", or "Copy as PowerShell"
         Matcher cm = CURL_COOKIE_RE.matcher(s);
         if (cm.find()) {
             s = cm.group(1).trim();
-        } else if (s.regionMatches(true, 0, "cookie:", 0, 7)) {
-            s = s.substring(7).trim();
+            if (isCmdCurl) {
+                s = s.replace("^^", "\u0001").replace("^", "").replace("\u0001", "^");
+            }
+        } else {
+            Matcher jm = JSON_COOKIE_RE.matcher(s);
+            if (jm.find()) {
+                s = jm.group(1).trim();
+            } else if (s.regionMatches(true, 0, "cookie:", 0, 7)) {
+                s = s.substring(7).trim();
+            }
         }
         if (s.length() > MAX_COOKIE_LEN) {
             throw new IllegalArgumentException("Cookie too long");
