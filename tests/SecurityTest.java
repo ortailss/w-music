@@ -67,12 +67,39 @@ public final class SecurityTest {
         check("subsonic md5 vector", "26719a1196d2a940705a59634eb18eab".equals(
                 SubsonicApi.computeSubsonicToken("sesame", "c19b2d")));
 
-        // 5b. WatchUi source theme colors null-safety & distinct accents
+        // 5b. YouTube Music host allowlist, videoId/playlistId & duration validation
+        check("YTM allows googlevideo subdomain", YouTubeMusicApi.isTrustedYouTubeAudioHost("rr3---sn-abc.googlevideo.com"));
+        check("YTM allows music.youtube.com", YouTubeMusicApi.isTrustedYouTubeAudioHost("music.youtube.com"));
+        check("YTM blocks evilgooglevideo.com", !YouTubeMusicApi.isTrustedYouTubeAudioHost("evilgooglevideo.com"));
+        check("YTM blocks googlevideo.com.evil.org", !YouTubeMusicApi.isTrustedYouTubeAudioHost("googlevideo.com.evil.org"));
+        check("YTM blocks null/empty host", !YouTubeMusicApi.isTrustedYouTubeAudioHost(null) && !YouTubeMusicApi.isTrustedYouTubeAudioHost(""));
+        check("YTM accepts valid 11-char videoId", YouTubeMusicApi.isSafeVideoId("4D7u5KF7SP8"));
+        check("YTM blocks bad/traversal videoId", !YouTubeMusicApi.isSafeVideoId("../etc/pass") && !YouTubeMusicApi.isSafeVideoId("short"));
+        check("YTM extracts playlist ID from URL", "PL4fGSI1pDJn6PdL-nb0NaA0lAwyzsJ9XX".equals(
+                YouTubeMusicApi.extractPlaylistId("https://music.youtube.com/playlist?list=PL4fGSI1pDJn6PdL-nb0NaA0lAwyzsJ9XX&si=abc")));
+        check("YTM rejects injection playlist ID", !YouTubeMusicApi.isSafePlaylistId("PL123&evil=1"));
+        check("YTM parses duration", YouTubeMusicApi.parseDurationMs("3:45") == 225_000L && YouTubeMusicApi.parseDurationMs("1:02:03") == 3_723_000L);
+
+        // 5c. Jellyfin URL & itemId validation
+        check("JF normalizes https URL", "https://jf.example.com".equals(JellyfinApi.normalizeAndValidateServerUrl("jf.example.com/")));
+        check("JF accepts LAN http URL", "http://192.168.1.50:8096".equals(JellyfinApi.normalizeAndValidateServerUrl("http://192.168.1.50:8096/")));
+        for (String badJf : new String[]{"file:///etc/passwd", "javascript:alert(1)", "https://user:pass@jf.example.com", "https://jf.example.com\r\nX-Inject: 1"}) {
+            boolean blocked = false;
+            try { JellyfinApi.normalizeAndValidateServerUrl(badJf); } catch (Exception expected) { blocked = true; }
+            check("JF blocks unsafe URL: " + badJf, blocked);
+        }
+        check("JF accepts hex itemId", JellyfinApi.isSafeItemId("a1b2c3d4e5f67890"));
+        check("JF blocks traversal itemId", !JellyfinApi.isSafeItemId("../admin") && !JellyfinApi.isSafeItemId("id?foo=bar"));
+
+        // 5d. WatchUi source theme colors null-safety & 6 distinct accents
         check("WatchUi null accent fallback", WatchUi.sourceAccent(null) == 0xFF2EE58C);
-        check("WatchUi distinct source accents",
-                WatchUi.sourceAccent(Track.SOURCE_YANDEX) != WatchUi.sourceAccent(Track.SOURCE_SUBSONIC)
-                && WatchUi.sourceAccent(Track.SOURCE_SOUNDCLOUD) != WatchUi.sourceAccent(Track.SOURCE_LOCAL));
-        check("WatchUi aura color has alpha", ((WatchUi.sourceAuraColor(Track.SOURCE_SUBSONIC) >>> 24) & 0xFF) > 0);
+        java.util.Set<Integer> accents = new java.util.HashSet<>();
+        for (String s : new String[]{Track.SOURCE_YANDEX, Track.SOURCE_YTMUSIC, Track.SOURCE_JELLYFIN, Track.SOURCE_SUBSONIC, Track.SOURCE_SOUNDCLOUD, Track.SOURCE_LOCAL}) {
+            accents.add(WatchUi.sourceAccent(s));
+        }
+        check("WatchUi 6 distinct source accents", accents.size() == 6);
+        check("WatchUi aura color has alpha", ((WatchUi.sourceAuraColor(Track.SOURCE_YTMUSIC) >>> 24) & 0xFF) > 0
+                && ((WatchUi.sourceAuraColor(Track.SOURCE_JELLYFIN) >>> 24) & 0xFF) > 0);
 
         // 6. APK v2/v3 cert pinning (positive + negative cases)
         File realApk = new File(apkPath);

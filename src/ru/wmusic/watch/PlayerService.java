@@ -106,6 +106,8 @@ public final class PlayerService extends Service {
     private YandexMusicApi api;
     private SubsonicApi subsonic;
     private SoundCloudApi soundCloud;
+    private JellyfinApi jellyfin;
+    private YouTubeMusicApi ytMusic;
     private TrackStore store;
 
     private final List<Track> queue = new ArrayList<>();
@@ -191,6 +193,8 @@ public final class PlayerService extends Service {
         api = new YandexMusicApi(auth);
         subsonic = new SubsonicApi(this);
         soundCloud = new SoundCloudApi(this);
+        jellyfin = new JellyfinApi(this);
+        ytMusic = new YouTubeMusicApi(this);
         store = TrackStore.getInstance(this);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
 
@@ -353,6 +357,12 @@ public final class PlayerService extends Service {
 
     public boolean downloadAnyTrackToFile(Track track, File destFile, int kbps,
                                           YandexMusicApi.DownloadControl ctrl) throws Exception {
+        if (Track.SOURCE_YTMUSIC.equals(track.source)) {
+            return ytMusic.downloadTrackToFile(track, destFile, kbps, ctrl);
+        }
+        if (Track.SOURCE_JELLYFIN.equals(track.source)) {
+            return jellyfin.downloadTrackToFile(track, destFile, kbps, ctrl);
+        }
         if (Track.SOURCE_SUBSONIC.equals(track.source)) {
             return subsonic.downloadTrackToFile(track, destFile, kbps, ctrl);
         }

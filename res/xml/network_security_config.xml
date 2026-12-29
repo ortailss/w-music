@@ -11,6 +11,10 @@
         <domain includeSubdomains="true">yandex.ru</domain>
         <domain includeSubdomains="true">yandex.net</domain>
         <domain includeSubdomains="true">yandex.com</domain>
+        <domain includeSubdomains="true">youtube.com</domain>
+        <domain includeSubdomains="true">googlevideo.com</domain>
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">ytimg.com</domain>
         <domain includeSubdomains="true">soundcloud.com</domain>
         <domain includeSubdomains="true">sndcdn.com</domain>
         <domain includeSubdomains="true">github.com</domain>

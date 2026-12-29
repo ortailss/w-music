@@ -52,6 +52,8 @@ public final class LocalUploadServer {
     private final TrackStore store;
     private final SubsonicApi subsonic;
     private final SoundCloudApi soundCloud;
+    private final JellyfinApi jellyfin;
+    private final YouTubeMusicApi ytMusic;
     private final Listener listener;
     private ServerSocket serverSocket;
     private ExecutorService workers;
@@ -64,11 +66,14 @@ public final class LocalUploadServer {
     private int port = 8090;
     private static final long IDLE_TIMEOUT_MS = 10L * 60_000L; // Auto-stop after 10 min idle
 
-    public LocalUploadServer(Context ctx, TrackStore store, SubsonicApi subsonic, SoundCloudApi soundCloud, Listener listener) {
+    public LocalUploadServer(Context ctx, TrackStore store, SubsonicApi subsonic, SoundCloudApi soundCloud,
+                             JellyfinApi jellyfin, YouTubeMusicApi ytMusic, Listener listener) {
         this.ctx = ctx.getApplicationContext();
         this.store = store;
         this.subsonic = subsonic;
         this.soundCloud = soundCloud;
+        this.jellyfin = jellyfin;
+        this.ytMusic = ytMusic;
         this.listener = listener;
     }
 
@@ -307,6 +312,82 @@ public final class LocalUploadServer {
                 } catch (Throwable t) {
                     sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
                 }
+            } else if ("POST".equals(method) && "/api/jellyfin".equals(path)) {
+                long len = parseLong(headers.get("content-length"), -1);
+                if (len <= 0 || len > 8192) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", "Invalid payload");
+                    return;
+                }
+                String body = readBodyString(new BoundedInputStream(in, len));
+                try {
+                    JSONObject j = new JSONObject(body);
+                    String uname = jellyfin.loginByName(j.optString("url"), j.optString("user"), j.optString("pass"));
+                    if (listener != null) listener.onFilesChanged("Jellyfin: " + uname);
+                    JSONObject okJson = new JSONObject();
+                    okJson.put("ok", true);
+                    okJson.put("user", uname);
+                    sendText(out, 200, "OK", "application/json; charset=utf-8", okJson.toString());
+                } catch (Throwable t) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
+                }
+            } else if ("POST".equals(method) && "/api/jellyfin_qc_start".equals(path)) {
+                long len = parseLong(headers.get("content-length"), -1);
+                if (len <= 0 || len > 4096) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", "Invalid payload");
+                    return;
+                }
+                String body = readBodyString(new BoundedInputStream(in, len));
+                try {
+                    JSONObject j = new JSONObject(body);
+                    JellyfinApi.QuickConnectSession qc = jellyfin.startQuickConnect(j.optString("url"));
+                    JSONObject okJson = new JSONObject();
+                    okJson.put("ok", true);
+                    okJson.put("code", qc.code);
+                    okJson.put("secret", qc.secret);
+                    okJson.put("url", qc.serverUrl);
+                    sendText(out, 200, "OK", "application/json; charset=utf-8", okJson.toString());
+                } catch (Throwable t) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
+                }
+            } else if ("POST".equals(method) && "/api/jellyfin_qc_poll".equals(path)) {
+                long len = parseLong(headers.get("content-length"), -1);
+                if (len <= 0 || len > 4096) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", "Invalid payload");
+                    return;
+                }
+                String body = readBodyString(new BoundedInputStream(in, len));
+                try {
+                    JSONObject j = new JSONObject(body);
+                    String uname = jellyfin.pollQuickConnect(j.optString("url"), j.optString("secret"));
+                    JSONObject okJson = new JSONObject();
+                    okJson.put("ok", true);
+                    okJson.put("done", uname != null);
+                    if (uname != null) {
+                        okJson.put("user", uname);
+                        if (listener != null) listener.onFilesChanged("Jellyfin: " + uname);
+                    }
+                    sendText(out, 200, "OK", "application/json; charset=utf-8", okJson.toString());
+                } catch (Throwable t) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
+                }
+            } else if ("POST".equals(method) && "/api/ytmusic".equals(path)) {
+                long len = parseLong(headers.get("content-length"), -1);
+                if (len <= 0 || len > 4096) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", "Invalid payload");
+                    return;
+                }
+                String body = readBodyString(new BoundedInputStream(in, len));
+                try {
+                    JSONObject j = new JSONObject(body);
+                    String title = ytMusic.addPlaylistOrQuery(j.optString("input"));
+                    if (listener != null) listener.onFilesChanged("YouTube Music: " + title);
+                    JSONObject okJson = new JSONObject();
+                    okJson.put("ok", true);
+                    okJson.put("title", title);
+                    sendText(out, 200, "OK", "application/json; charset=utf-8", okJson.toString());
+                } catch (Throwable t) {
+                    sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", String.valueOf(t.getMessage()));
+                }
             } else {
                 sendText(out, 404, "Not Found", "text/plain; charset=utf-8", "Not Found");
             }
@@ -489,13 +570,19 @@ public final class LocalUploadServer {
         String watchEff = L10n.getEffectiveLang();
         boolean showSub = "subsonic".equals(tab);
         boolean showSc = "soundcloud".equals(tab);
-        boolean showUp = !showSub && !showSc;
+        boolean showJf = "jellyfin".equals(tab);
+        boolean showYt = "ytmusic".equals(tab);
+        boolean showUp = !showSub && !showSc && !showJf && !showYt;
         String upCls = showUp ? "card active" : "card sec";
+        String ytCls = showYt ? "card active" : "card sec";
+        String jfCls = showJf ? "card active" : "card sec";
         String subCls = showSub ? "card active" : "card sec";
         String scCls = showSc ? "card active" : "card sec";
-        String upOrder = showUp ? "order:0" : "order:4";
-        String subOrder = showSub ? "order:0" : "order:2";
-        String scOrder = showSc ? "order:0" : (showSub ? "order:2" : "order:4");
+        int upOrd = showUp ? 0 : 2;
+        int ytOrd = showYt ? 0 : 4;
+        int jfOrd = showJf ? 0 : 6;
+        int subOrd = showSub ? 0 : 8;
+        int scOrd = showSc ? 0 : 10;
         return "<!doctype html><html><head><meta charset='utf-8'/>"
                 + "<meta name='viewport' content='width=device-width,initial-scale=1'/>"
                 + "<title>W-music • Watch Companion</title>"
@@ -509,22 +596,22 @@ public final class LocalUploadServer {
                 + "h1{font-size:20px;margin:0;color:#2ee58c}h2{font-size:16px;margin:0 0 8px}p{color:#96a8bf;margin:0 0 12px;font-size:13px}"
                 + ".card{background:#111824;border:1px solid #1f2a3a;border-radius:18px;padding:18px;margin-bottom:0}"
                 + ".card.active{border:1.5px solid #2ee58c;box-shadow:0 0 0 1px #2ee58c2a,0 14px 36px rgba(0,0,0,.48)}"
-                + ".card.sec{background:#0c111b;border-color:#202c3e}"
+                + ".card.sec{background:#0c111b;border-color:#202c3e;margin-bottom:18px}"
                 + ".sep{display:flex;align-items:center;gap:12px;margin:30px 0 24px;color:#7e93ad;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}"
                 + ".sep:before,.sep:after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,#2a3a50,transparent)}"
-                + ".sep-sm{display:flex;align-items:center;margin:22px 0}"
-                + ".sep-sm:before{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,#223044,transparent)}"
                 + ".drop{border:2px dashed #2ee58c66;border-radius:14px;padding:22px 12px;text-align:center;background:#0c111a;cursor:pointer}"
                 + ".drop.over{background:#102b1f;border-color:#2ee58c}"
                 + "input[type=text],input[type=password],input[type=url]{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #28364a;background:#070a0f;color:#fff;margin-bottom:8px;font-size:14px}"
                 + ".btn{display:inline-block;background:#2ee58c;color:#070a0f;font-weight:700;border:none;border-radius:12px;padding:10px 15px;font-size:13.5px;cursor:pointer}"
                 + ".btn.sec{background:#1b2535;color:#f0f5fa;border:1px solid #2b3a50}"
                 + ".btn-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}"
+                + ".btn-row-l{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}"
                 + ".chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}"
                 + ".chip{background:#162030;color:#b8c7da;border:1px solid #27364c;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}"
                 + ".chip.on{background:#102b1f;color:#2ee58c;border-color:#2ee58c}"
                 + ".grp{margin-top:12px}.grp-hd{display:flex;align-items:center;justify-content:space-between;margin:8px 0 4px;font-size:13px;font-weight:700;color:#2ee58c}"
-                + ".st{margin:10px 0;font-size:13px;color:#ffcc00;min-height:18px}"
+                + ".st{margin:10px 0 0;font-size:13px;color:#ffcc00;min-height:18px}"
+                + ".qc-code{font-size:26px;font-weight:800;letter-spacing:4px;color:#00c2ff;margin:8px 0 2px}"
                 + ".bar{height:8px;background:#1f2a3a;border-radius:99px;overflow:hidden;margin:8px 0;display:none}.bar>div{height:100%;background:#2ee58c;width:0%}"
                 + ".item{display:flex;align-items:center;justify-content:space-between;background:#0c111a;padding:10px 12px;border-radius:12px;margin:6px 0;gap:10px}"
                 + ".name{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.meta{font-size:12px;color:#96a8bf}"
@@ -538,7 +625,7 @@ public final class LocalUploadServer {
                 + "<button type='button' class='lbtn' data-l='es' onclick='setL(\"es\")'>ES</button>"
                 + "<button type='button' class='lbtn' data-l='de' onclick='setL(\"de\")'>DE</button>"
                 + "</div></div><div class='stack'>"
-                + "<div class='" + upCls + "' style='" + upOrder + "'><h2 data-i='up_h'></h2>"
+                + "<div class='" + upCls + "' style='order:" + upOrd + "'><h2 data-i='up_h'></h2>"
                 + "<p data-i='up_p'></p>"
                 + "<input type='text' id='plName' data-ph='pl_ph'/>"
                 + "<div id='plChips' class='chips'></div>"
@@ -552,14 +639,26 @@ public final class LocalUploadServer {
                 + "<div id='status' class='st'></div><div class='bar' id='bar'><div id='fill'></div></div>"
                 + "<div id='free' class='meta' style='margin-bottom:6px'></div><div id='list'></div></div>"
                 + "<div class='sep' style='order:1'><span data-i='other'></span></div>"
-                + "<div class='sep-sm' style='order:3'></div>"
-                + "<div class='" + subCls + "' style='" + subOrder + "'><h2 data-i='sub_h'></h2>"
+                + "<div class='" + ytCls + "' style='order:" + ytOrd + "'><h2 data-i='yt_h'></h2>"
+                + "<p data-i='yt_p'></p>"
+                + "<input type='text' id='ytIn' data-ph='yt_ph'/>"
+                + "<button class='btn' onclick='saveYT()' data-i='yt_btn'></button><div id='ytSt' class='st'></div></div>"
+                + "<div class='" + jfCls + "' style='order:" + jfOrd + "'><h2 data-i='jf_h'></h2>"
+                + "<p data-i='jf_p'></p>"
+                + "<input type='url' id='jfUrl' placeholder='https://jellyfin.example.com'/>"
+                + "<input type='text' id='jfUser' data-ph='user_ph'/>"
+                + "<input type='password' id='jfPass' data-ph='pass_ph'/>"
+                + "<div class='btn-row-l'>"
+                + "<button class='btn' onclick='saveJF()' data-i='jf_btn'></button>"
+                + "<button class='btn sec' onclick='startJFQC()' data-i='jf_qc'></button>"
+                + "</div><div id='jfQcCode' class='qc-code'></div><div id='jfSt' class='st'></div></div>"
+                + "<div class='" + subCls + "' style='order:" + subOrd + "'><h2 data-i='sub_h'></h2>"
                 + "<p data-i='sub_p'></p>"
                 + "<input type='url' id='subUrl' placeholder='https://music.example.com'/>"
                 + "<input type='text' id='subUser' data-ph='user_ph'/>"
                 + "<input type='password' id='subPass' data-ph='pass_ph'/>"
                 + "<button class='btn' onclick='saveSubsonic()' data-i='sub_btn'></button><div id='subSt' class='st'></div></div>"
-                + "<div class='" + scCls + "' style='" + scOrder + "'><h2 data-i='sc_h'></h2>"
+                + "<div class='" + scCls + "' style='order:" + scOrd + "'><h2 data-i='sc_h'></h2>"
                 + "<p data-i='sc_p'></p>"
                 + "<input type='text' id='scProf' placeholder='https://soundcloud.com/username'/>"
                 + "<button class='btn' onclick='saveSC()' data-i='sc_btn'></button><div id='scSt' class='st'></div></div>"
@@ -568,13 +667,13 @@ public final class LocalUploadServer {
                 + "const W_SET='" + watchSetting + "',W_EFF='" + watchEff + "';"
                 + "const AUDIO_RE=/\\.(mp3|m4a|aac|wav|ogg|flac)$/i;"
                 + "const I={"
-                + "ru:{up_h:'🎵 Загрузка музыки и папок',up_p:'Перетащите папку с музыкой (ПК) или введите название плейлиста и выберите файлы (iPhone / Android / ПК):',pl_ph:'Название плейлиста / папки (необязательно)',drop:'Перетащите аудиофайлы или целые папки сюда',btn_files:'Выбрать файлы',btn_dir:'📁 Выбрать папку',other:'Другие разделы',sub_h:'🌐 Подключить Navidrome / Subsonic',sub_p:'Укажите адрес сервера OpenSubsonic / Navidrome / Airsonic и данные входа:',user_ph:'Логин',pass_ph:'Пароль',sub_btn:'Подключить Navidrome',sc_h:'☁️ Подключить SoundCloud',sc_p:'Вставьте ссылку на профиль SoundCloud или ник (например soundcloud.com/name):',sc_btn:'Подключить SoundCloud',free:'Свободно',files:'Файлов',def:'Своя музыка',del:'Удалить',del_dir:'Удалить папку',no_audio:'Нет подходящих аудиофайлов (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'Загрузка',done:'Готово! Загружено:',err:'Ошибка',chk:'Проверка...',ok:'✓ Подключено! Смотрите на часы.'},"
-                + "en:{up_h:'🎵 Upload Music & Folders',up_p:'Drop a whole music folder (PC) or enter a playlist name & pick files (iPhone / Android / PC):',pl_ph:'Playlist / folder name (optional)',drop:'Drop audio files or whole folders here',btn_files:'Choose files',btn_dir:'📁 Choose folder',other:'Other tools',sub_h:'🌐 Connect Navidrome / Subsonic',sub_p:'Enter your OpenSubsonic / Navidrome / Airsonic server URL and credentials:',user_ph:'Username',pass_ph:'Password',sub_btn:'Connect Navidrome',sc_h:'☁️ Connect SoundCloud',sc_p:'Paste your SoundCloud profile link or username (e.g. soundcloud.com/name):',sc_btn:'Connect SoundCloud',free:'Free',files:'Files',def:'Default',del:'Delete',del_dir:'Delete folder',no_audio:'No supported audio files (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'Uploading',done:'Done! Uploaded:',err:'Error',chk:'Checking...',ok:'✓ Connected! Check your watch.'},"
-                + "zh:{up_h:'🎵 上传音乐与文件夹',up_p:'拖入整个音乐文件夹（电脑），或输入歌单名并选择文件（iPhone / Android / 电脑）：',pl_ph:'歌单 / 文件夹名称（可选）',drop:'将音频文件或整个文件夹拖放到此处',btn_files:'选择文件',btn_dir:'📁 选择文件夹',other:'其他功能',sub_h:'🌐 连接 Navidrome / Subsonic',sub_p:'输入自建 OpenSubsonic / Navidrome / Airsonic 服务器地址与账号：',user_ph:'用户名',pass_ph:'密码',sub_btn:'连接 Navidrome',sc_h:'☁️ 连接 SoundCloud',sc_p:'粘贴 SoundCloud 主页链接或用户名（如 soundcloud.com/name）：',sc_btn:'连接 SoundCloud',free:'可用空间',files:'文件数',def:'默认列表',del:'删除',del_dir:'删除文件夹',no_audio:'未找到支持的音频文件 (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'正在上传',done:'完成！已上传：',err:'错误',chk:'正在检查...',ok:'✓ 已连接！请查看手表。'},"
-                + "es:{up_h:'🎵 Subir música y carpetas',up_p:'Arrastra una carpeta de música (PC) o escribe el nombre de la lista y elige archivos (iPhone / Android / PC):',pl_ph:'Nombre de lista / carpeta (opcional)',drop:'Suelta archivos de audio o carpetas enteras aquí',btn_files:'Elegir archivos',btn_dir:'📁 Elegir carpeta',other:'Otras opciones',sub_h:'🌐 Conectar Navidrome / Subsonic',sub_p:'Introduce la URL de tu servidor OpenSubsonic / Navidrome / Airsonic y tus datos:',user_ph:'Usuario',pass_ph:'Contraseña',sub_btn:'Conectar Navidrome',sc_h:'☁️ Conectar SoundCloud',sc_p:'Pega tu perfil o usuario de SoundCloud (ej. soundcloud.com/name):',sc_btn:'Conectar SoundCloud',free:'Libre',files:'Archivos',def:'Mi música',del:'Borrar',del_dir:'Borrar carpeta',no_audio:'Sin archivos de audio compatibles (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'Subiendo',done:'¡Listo! Subidos:',err:'Error',chk:'Comprobando...',ok:'✓ ¡Conectado! Mira tu reloj.'},"
-                + "de:{up_h:'🎵 Musik & Ordner hochladen',up_p:'Ziehe einen Musikordner hierher (PC) oder gib einen Playlist-Namen ein und wähle Dateien (iPhone / Android / PC):',pl_ph:'Playlist- / Ordnername (optional)',drop:'Audiodateien oder ganze Ordner hier ablegen',btn_files:'Dateien wählen',btn_dir:'📁 Ordner wählen',other:'Weitere Dienste',sub_h:'🌐 Navidrome / Subsonic verbinden',sub_p:'OpenSubsonic / Navidrome / Airsonic Server-URL und Zugangsdaten eingeben:',user_ph:'Benutzername',pass_ph:'Passwort',sub_btn:'Navidrome verbinden',sc_h:'☁️ SoundCloud verbinden',sc_p:'SoundCloud-Profillink oder Benutzernamen eingeben (z.B. soundcloud.com/name):',sc_btn:'SoundCloud verbinden',free:'Frei',files:'Dateien',def:'Standard',del:'Löschen',del_dir:'Ordner löschen',no_audio:'Keine unterstützten Audiodateien (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'Lade hoch',done:'Fertig! Hochgeladen:',err:'Fehler',chk:'Prüfe...',ok:'✓ Verbunden! Schau auf deine Uhr.'}"
+                + "ru:{up_h:'🎵 Загрузка музыки и папок',up_p:'Перетащите папку с музыкой (ПК) или введите название плейлиста и выберите файлы (iPhone / Android / ПК):',pl_ph:'Название плейлиста / папки (необязательно)',drop:'Перетащите аудиофайлы или целые папки сюда',btn_files:'Выбрать файлы',btn_dir:'📁 Выбрать папку',other:'Другие разделы',yt_h:'▶ Добавить в YouTube Music',yt_p:'Вставьте ссылку на публичный плейлист YouTube / YouTube Music или название исполнителя / микса:',yt_ph:'https://music.youtube.com/playlist?list=... или Daft Punk',yt_btn:'Добавить на часы',jf_h:'🪼 Подключить Jellyfin',jf_p:'Укажите адрес сервера Jellyfin. Можно войти по Quick Connect (без пароля) или по логину:',jf_btn:'Войти по паролю',jf_qc:'Quick Connect (код)',jf_qc_wait:'Подтвердите этот код в приложении Jellyfin...',sub_h:'🌐 Подключить Navidrome / Subsonic',sub_p:'Укажите адрес сервера OpenSubsonic / Navidrome / Airsonic и данные входа:',user_ph:'Логин',pass_ph:'Пароль',sub_btn:'Подключить Navidrome',sc_h:'☁️ Подключить SoundCloud',sc_p:'Вставьте ссылку на профиль SoundCloud или ник (например soundcloud.com/name):',sc_btn:'Подключить SoundCloud',free:'Свободно',files:'Файлов',def:'Своя музыка',del:'Удалить',del_dir:'Удалить папку',no_audio:'Нет подходящих аудиофайлов (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'Загрузка',done:'Готово! Загружено:',err:'Ошибка',chk:'Проверка...',ok:'✓ Подключено! Смотрите на часы.'},"
+                + "en:{up_h:'🎵 Upload Music & Folders',up_p:'Drop a whole music folder (PC) or enter a playlist name & pick files (iPhone / Android / PC):',pl_ph:'Playlist / folder name (optional)',drop:'Drop audio files or whole folders here',btn_files:'Choose files',btn_dir:'📁 Choose folder',other:'Other tools',yt_h:'▶ Add to YouTube Music',yt_p:'Paste a public YouTube / YouTube Music playlist URL or an artist / mix query:',yt_ph:'https://music.youtube.com/playlist?list=... or Daft Punk',yt_btn:'Add to Watch',jf_h:'🪼 Connect Jellyfin',jf_p:'Enter your Jellyfin server URL. Sign in passwordless with Quick Connect or username/password:',jf_btn:'Sign in',jf_qc:'Quick Connect (code)',jf_qc_wait:'Approve this code in your Jellyfin app or web dashboard...',sub_h:'🌐 Connect Navidrome / Subsonic',sub_p:'Enter your OpenSubsonic / Navidrome / Airsonic server URL and credentials:',user_ph:'Username',pass_ph:'Password',sub_btn:'Connect Navidrome',sc_h:'☁️ Connect SoundCloud',sc_p:'Paste your SoundCloud profile link or username (e.g. soundcloud.com/name):',sc_btn:'Connect SoundCloud',free:'Free',files:'Files',def:'Default',del:'Delete',del_dir:'Delete folder',no_audio:'No supported audio files (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'Uploading',done:'Done! Uploaded:',err:'Error',chk:'Checking...',ok:'✓ Connected! Check your watch.'},"
+                + "zh:{up_h:'🎵 上传音乐与文件夹',up_p:'拖入整个音乐文件夹（电脑），或输入歌单名并选择文件（iPhone / Android / 电脑）：',pl_ph:'歌单 / 文件夹名称（可选）',drop:'将音频文件或整个文件夹拖放到此处',btn_files:'选择文件',btn_dir:'📁 选择文件夹',other:'其他功能',yt_h:'▶ 添加 YouTube Music 歌单',yt_p:'粘贴公开的 YouTube / YouTube Music 歌单链接，或输入歌手 / 电台关键词：',yt_ph:'https://music.youtube.com/playlist?list=... 或 Daft Punk',yt_btn:'添加到手表',jf_h:'🪼 连接 Jellyfin',jf_p:'输入 Jellyfin 服务器地址，支持 Quick Connect 无密码授权或账号密码登录：',jf_btn:'密码登录',jf_qc:'Quick Connect 授权码',jf_qc_wait:'请在 Jellyfin 客户端或网页端确认此代码...',sub_h:'🌐 连接 Navidrome / Subsonic',sub_p:'输入自建 OpenSubsonic / Navidrome / Airsonic 服务器地址与账号：',user_ph:'用户名',pass_ph:'密码',sub_btn:'连接 Navidrome',sc_h:'☁️ 连接 SoundCloud',sc_p:'粘贴 SoundCloud 主页链接或用户名（如 soundcloud.com/name）：',sc_btn:'连接 SoundCloud',free:'可用空间',files:'文件数',def:'默认列表',del:'删除',del_dir:'删除文件夹',no_audio:'未找到支持的音频文件 (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'正在上传',done:'完成！已上传：',err:'错误',chk:'正在检查...',ok:'✓ 已连接！请查看手表。'},"
+                + "es:{up_h:'🎵 Subir música y carpetas',up_p:'Arrastra una carpeta de música (PC) o escribe el nombre de la lista y elige archivos (iPhone / Android / PC):',pl_ph:'Nombre de lista / carpeta (opcional)',drop:'Suelta archivos de audio o carpetas enteras aquí',btn_files:'Elegir archivos',btn_dir:'📁 Elegir carpeta',other:'Otras opciones',yt_h:'▶ Añadir a YouTube Music',yt_p:'Pega un enlace de lista pública de YouTube / YouTube Music o un artista / mix:',yt_ph:'https://music.youtube.com/playlist?list=... o Daft Punk',yt_btn:'Añadir al reloj',jf_h:'🪼 Conectar Jellyfin',jf_p:'Introduce tu servidor Jellyfin. Inicia sesión sin contraseña con Quick Connect o usuario:',jf_btn:'Conectar Jellyfin',jf_qc:'Quick Connect (código)',jf_qc_wait:'Aprueba este código en tu app de Jellyfin...',sub_h:'🌐 Conectar Navidrome / Subsonic',sub_p:'Introduce la URL de tu servidor OpenSubsonic / Navidrome / Airsonic y tus datos:',user_ph:'Usuario',pass_ph:'Contraseña',sub_btn:'Conectar Navidrome',sc_h:'☁️ Conectar SoundCloud',sc_p:'Pega tu perfil o usuario de SoundCloud (ej. soundcloud.com/name):',sc_btn:'Conectar SoundCloud',free:'Libre',files:'Archivos',def:'Mi música',del:'Borrar',del_dir:'Borrar carpeta',no_audio:'Sin archivos de audio compatibles (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'Subiendo',done:'¡Listo! Subidos:',err:'Error',chk:'Comprobando...',ok:'✓ ¡Conectado! Mira tu reloj.'},"
+                + "de:{up_h:'🎵 Musik & Ordner hochladen',up_p:'Ziehe einen Musikordner hierher (PC) oder gib einen Playlist-Namen ein und wähle Dateien (iPhone / Android / PC):',pl_ph:'Playlist- / Ordnername (optional)',drop:'Audiodateien oder ganze Ordner hier ablegen',btn_files:'Dateien wählen',btn_dir:'📁 Ordner wählen',other:'Weitere Dienste',yt_h:'▶ Zu YouTube Music hinzufügen',yt_p:'Öffentlichen YouTube / YouTube Music Playlist-Link oder Künstler / Mix eingeben:',yt_ph:'https://music.youtube.com/playlist?list=... oder Daft Punk',yt_btn:'Auf Uhr speichern',jf_h:'🪼 Jellyfin verbinden',jf_p:'Jellyfin-Server-URL eingeben. Passwortlos via Quick Connect oder Benutzer/Passwort anmelden:',jf_btn:'Anmelden',jf_qc:'Quick Connect (Code)',jf_qc_wait:'Bestätige diesen Code in deiner Jellyfin-App...',sub_h:'🌐 Navidrome / Subsonic verbinden',sub_p:'OpenSubsonic / Navidrome / Airsonic Server-URL und Zugangsdaten eingeben:',user_ph:'Benutzername',pass_ph:'Passwort',sub_btn:'Navidrome verbinden',sc_h:'☁️ SoundCloud verbinden',sc_p:'SoundCloud-Profillink oder Benutzernamen eingeben (z.B. soundcloud.com/name):',sc_btn:'SoundCloud verbinden',free:'Frei',files:'Dateien',def:'Standard',del:'Löschen',del_dir:'Ordner löschen',no_audio:'Keine unterstützten Audiodateien (MP3, M4A, AAC, WAV, OGG, FLAC)',up_ing:'Lade hoch',done:'Fertig! Hochgeladen:',err:'Fehler',chk:'Prüfe...',ok:'✓ Verbunden! Schau auf deine Uhr.'}"
                 + "};"
-                + "let L='en';let lastData=null;"
+                + "let L='en';let lastData=null;let qcTimer=null;"
                 + "function tr(k){return (I[L]&&I[L][k])||I.en[k]||k;}"
                 + "function setL(c){L=I[c]?c:'en';document.documentElement.lang=L;"
                 + "document.querySelectorAll('[data-i]').forEach(e=>e.textContent=tr(e.getAttribute('data-i')));"
@@ -621,6 +720,21 @@ public final class LocalUploadServer {
                 + "else if(entry.isDirectory){const pl=rootPl||entry.name;const rd=entry.createReader();"
                 + "while(true){const batch=await new Promise((res,rej)=>rd.readEntries(res,rej));if(!batch.length)break;"
                 + "for(const ch of batch)await readEntry(ch,pl,out);}}}"
+                + "async function saveYT(){const o=document.getElementById('ytSt');o.textContent=tr('chk');"
+                + "const r=await fetch('/api/ytmusic',{method:'POST',headers:H,body:JSON.stringify({input:ytIn.value})});"
+                + "if(r.ok){const j=await r.json();o.textContent=tr('ok')+' ('+(j.title||'')+')';ytIn.value='';}else o.textContent=tr('err')+': '+await r.text();}"
+                + "async function saveJF(){if(qcTimer){clearInterval(qcTimer);qcTimer=null;}document.getElementById('jfQcCode').textContent='';"
+                + "const o=document.getElementById('jfSt');o.textContent=tr('chk');"
+                + "const r=await fetch('/api/jellyfin',{method:'POST',headers:H,body:JSON.stringify({url:jfUrl.value,user:jfUser.value,pass:jfPass.value})});"
+                + "o.textContent=r.ok?tr('ok'):tr('err')+': '+await r.text();}"
+                + "async function startJFQC(){if(qcTimer){clearInterval(qcTimer);qcTimer=null;}"
+                + "const o=document.getElementById('jfSt'),cd=document.getElementById('jfQcCode');cd.textContent='';o.textContent=tr('chk');"
+                + "const r=await fetch('/api/jellyfin_qc_start',{method:'POST',headers:H,body:JSON.stringify({url:jfUrl.value})});"
+                + "if(!r.ok){o.textContent=tr('err')+': '+await r.text();return;}"
+                + "const j=await r.json();cd.textContent=j.code;o.textContent=tr('jf_qc_wait');"
+                + "let tries=0;qcTimer=setInterval(async()=>{if(++tries>60){clearInterval(qcTimer);qcTimer=null;return;}"
+                + "const pr=await fetch('/api/jellyfin_qc_poll',{method:'POST',headers:H,body:JSON.stringify({url:j.url,secret:j.secret})});"
+                + "if(pr.ok){const pj=await pr.json();if(pj.done){clearInterval(qcTimer);qcTimer=null;cd.textContent='';o.textContent=tr('ok');}}},3000);}"
                 + "async function saveSubsonic(){const o=document.getElementById('subSt');o.textContent=tr('chk');"
                 + "const r=await fetch('/api/subsonic',{method:'POST',headers:H,body:JSON.stringify({url:subUrl.value,user:subUser.value,pass:subPass.value})});"
                 + "o.textContent=r.ok?tr('ok'):tr('err')+': '+await r.text();}"

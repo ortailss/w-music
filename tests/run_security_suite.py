@@ -51,6 +51,8 @@ def run_java_security_tests():
             "src/ru/wmusic/watch/YandexMusicApi.java",
             "src/ru/wmusic/watch/SubsonicApi.java",
             "src/ru/wmusic/watch/SoundCloudApi.java",
+            "src/ru/wmusic/watch/JellyfinApi.java",
+            "src/ru/wmusic/watch/YouTubeMusicApi.java",
             "src/ru/wmusic/watch/LocalAdbClient.java",
             "src/ru/wmusic/watch/InstallResultReceiver.java",
             "src/ru/wmusic/watch/UpdateManager.java",
@@ -196,10 +198,10 @@ def run_sast_checks():
     ok("AndroidManifest.xml hardened (allowBackup=false, private receivers/service)")
 
     nsc = open("res/xml/network_security_config.xml", encoding="utf-8").read()
-    for dom in ("yandex.ru", "yandex.net", "yandex.com", "soundcloud.com", "sndcdn.com", "github.com", "githubusercontent.com"):
+    for dom in ("yandex.ru", "yandex.net", "yandex.com", "youtube.com", "googlevideo.com", "googleapis.com", "ytimg.com", "soundcloud.com", "sndcdn.com", "github.com", "githubusercontent.com"):
         if dom not in nsc:
             fail(f"Missing HTTPS pin domain in network_security_config.xml: {dom}")
-    ok("network_security_config.xml enforces HTTPS on all 7 public domains")
+    ok("network_security_config.xml enforces HTTPS on all 11 public domains")
 
     diag = open("src/ru/wmusic/watch/DiagLog.java", encoding="utf-8").read()
     for forbidden in ("HttpURLConnection", "java.net.URL", "java.net.Socket", "ConnectivityManager", "uploadNow"):

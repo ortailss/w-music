@@ -10,20 +10,22 @@
 [![Latest Release](https://img.shields.io/github/v/release/ortailss/w-music?label=Release&color=56a8ff&style=for-the-badge)](https://github.com/ortailss/w-music/releases/latest)
 [![Issues](https://img.shields.io/github/issues/ortailss/w-music?label=Bugs_&_Ideas&color=ffb433&style=for-the-badge)](https://github.com/ortailss/w-music/issues)
 
-Ultra-lightweight (**~185 KB APK**), GMS-free, offline-first music player purpose-built for **Huawei Watch 3 / 4** (HarmonyOS 2–4, works with iPhone & Android) and **Wear OS 2–5** round AMOLED screens (466×466).
+Ultra-lightweight (**~201 KB APK**), GMS-free, offline-first music player purpose-built for **Huawei Watch 3 / 4** (HarmonyOS 2–4, works with iPhone & Android) and **Wear OS 2–5** round AMOLED screens (466×466).
 
 👉 **Step-by-step install guide (Windows · macOS · Linux · iPhone · Android):** **[https://ortailss.github.io/w-music/](https://ortailss.github.io/w-music/)**
 
 ---
 
-## Supported Music Sources (Switchable In-App)
+## Supported Music Sources (6 Sources, Switchable In-App)
 - **Yandex Music** — 1-tap QR login via Yandex Passport (opens Yandex Go / Yandex Music on phone), playlists, likes/dislikes, infinite **My Wave** with mood presets & finger-drag **Offline Wave** count picker (5–100 tracks).
+- **YouTube Music** — works immediately with **zero login & zero GMS**: live Charts, 1-tap **YT Mix** radio, add any public YouTube / YouTube Music playlist URL or artist/mix query via Wi-Fi QR, direct M4A streaming & offline downloads.
+- **Jellyfin** — official open REST API with passwordless **Quick Connect** (6-digit code) or username/password login (token-only storage, never stores plaintext password), Favorites (with Heart toggle), Recently Added, playlists, **Jellyfin Mix** & offline downloads.
 - **Navidrome / Subsonic / OpenSubsonic** — connect any self-hosted server via phone/PC QR form (salted MD5 auth, zero DRM), playlists, Starred, Random Mix & full offline downloads.
 - **SoundCloud** — link your profile via QR, browse likes/tracks/playlists, stream & download offline.
 - **Local MP3 / M4A / AAC / WAV / OGG / FLAC** — built-in token-protected **5-language Wi-Fi transfer server** via QR code: drag-and-drop individual files or **entire music folders (automatically created as playlists on your watch)** from iPhone Safari, Android Chrome, or desktop browsers.
 
-## Key Features (v2.0.2 — Radial Aura UI)
-- **Radial Aura Watch Design** — 1-screen 2×2 vector home hub (with adaptive 1-tap tile per streaming source: My Wave / Daily Mix / SC Likes / MP3 Mix), dynamic source aura glow, progress ring integrated around the morphing Play/Pause button, right-edge crown volume arc, curved round lists with gradient cover badges, and spring tap feedback.
+## Key Features (v2.1.0 — Radial Aura UI)
+- **Radial Aura Watch Design** — 1-screen 2×2 vector home hub (with adaptive 1-tap tile per streaming source: My Wave / YT Mix / Jellyfin Mix / Daily Mix / SC Likes / MP3 Mix), dynamic source aura glow, progress ring integrated around the morphing Play/Pause button, right-edge crown volume arc, curved round lists with gradient cover badges, and spring tap feedback.
 - **5 Built-in Languages** with instant in-app switching: **English, Русский, 简体中文, Español, Deutsch** (+ Auto system locale).
 - **In-App Self-Updates** — check & install new versions straight from the watch via GitHub Releases with SHA-256 signing certificate verification (works on Huawei Watch 3/4 via local ADB and on Wear OS via PackageInstaller).
 - **True Watch UX** — circular perimeter progress arc, native left-to-right swipe-back, rotary crown volume & scrolling, unified vector icons, Shuffle & Repeat.
@@ -33,15 +35,15 @@ Ultra-lightweight (**~185 KB APK**), GMS-free, offline-first music player purpos
 
 - **Windows (PowerShell 5.1 / 7+, SHA-256 verified):**
   ```powershell
-  [Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.0.2/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'626367e1d00b6c45aed0ca24d16e37a7f37e262a94eb3e050291a84101016a1c'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))
+  [Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.1.0/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'e9281a938e95d985ae2986f651bac6cf2465dd152936d08024eb7e87591ffa85'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))
   ```
 - **macOS / Linux (Terminal, SHA-256 verified):**
   ```sh
-  f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.0.2/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "0e89a411addca4beeaa7022c49e3a7a61578073870a80192f73e5b50acb59684" ] && sh "$f" < /dev/tty; rm -f "$f"
+  f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.1.0/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "4a42a0dff20f0056bbf126cd99e0158283b7c7e41a8cb9d0dccb1b55b880b921" ] && sh "$f" < /dev/tty; rm -f "$f"
   ```
 - **iPhone (`a-Shell` / `a-Shell mini`, SHA-256 verified):**
   ```sh
-  python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.0.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"
+  python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.1.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"
   ```
 
 > **Wear OS 4 / 5 note** (Galaxy Watch 5/6/7/8, Pixel Watch 2/3, OnePlus Watch 2/3, Xiaomi Watch 2, TicWatch Pro 5): `W-music.apk` works fully, but Wear OS 4/5 requires a 6-digit wireless pairing code (`adb pair`) instead of classic port `5555`. Install `W-music.apk` via **Wear Installer 2**, **Bugjaeger**, **WearPlay**, or `adb pair` + `adb install` on PC.
@@ -72,7 +74,7 @@ Feel free to open an **[Issue](https://github.com/ortailss/w-music/issues)**!
 
 When reporting a bug, please include:
 1. Watch model & OS version (e.g. `Huawei Watch 3 Pro, HarmonyOS 3.0` or `Galaxy Watch 6, Wear OS 5`).
-2. Active music source (Yandex Music / Navidrome / SoundCloud / Local MP3).
+2. Active music source (Yandex Music / YouTube Music / Jellyfin / Navidrome / SoundCloud / Local MP3).
 3. What happened (error text or photo of the watch screen).
 
 ---

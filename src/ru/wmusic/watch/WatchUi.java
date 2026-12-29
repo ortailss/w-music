@@ -36,6 +36,8 @@ public final class WatchUi {
 
     // Source color themes
     public static int sourceAccent(String src) {
+        if (Track.SOURCE_YTMUSIC.equals(src)) return 0xFFFF3B5C;    // YouTube Music Crimson
+        if (Track.SOURCE_JELLYFIN.equals(src)) return 0xFF00C2FF;   // Jellyfin Cyan
         if (Track.SOURCE_SUBSONIC.equals(src)) return 0xFF56A8FF;   // Sapphire
         if (Track.SOURCE_SOUNDCLOUD.equals(src)) return 0xFFFF6A00; // SoundCloud Orange
         if (Track.SOURCE_LOCAL.equals(src)) return 0xFFA78BFA;      // Amethyst
@@ -43,6 +45,8 @@ public final class WatchUi {
     }
 
     public static int sourceAuraColor(String src) {
+        if (Track.SOURCE_YTMUSIC.equals(src)) return 0x54FF3B5C;
+        if (Track.SOURCE_JELLYFIN.equals(src)) return 0x5200C2FF;
         if (Track.SOURCE_SUBSONIC.equals(src)) return 0x5256A8FF;
         if (Track.SOURCE_SOUNDCLOUD.equals(src)) return 0x54FF6A00;
         if (Track.SOURCE_LOCAL.equals(src)) return 0x52A78BFA;

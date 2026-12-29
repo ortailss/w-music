@@ -55,7 +55,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private enum Screen { HOME, SERVICES, OFFLINE, OFFLINE_GROUP, PLAYLISTS, TRACKS, WAVE, WIFI_UPLOAD, PLAYER, QR_AUTH, STORAGE }
 
     private static final String PREF_PROVIDER = "wmusic_provider";
-    private static final String KEY_ACTIVE_SVC = "active_service"; // yandex / subsonic / soundcloud / offline
+    private static final String KEY_ACTIVE_SVC = "active_service"; // yandex / ytmusic / jellyfin / subsonic / soundcloud / local
 
     private static final int C_BG = 0xFF000000;
     private static final int C_CARD = 0xFF1A1D24;
@@ -73,6 +73,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private YandexMusicApi api;
     private SubsonicApi subsonic;
     private SoundCloudApi soundCloud;
+    private JellyfinApi jellyfin;
+    private YouTubeMusicApi ytMusic;
     private TrackStore store;
     private PlayerService player;
     private boolean bound = false;
@@ -173,6 +175,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         api = new YandexMusicApi(auth);
         subsonic = new SubsonicApi(this);
         soundCloud = new SoundCloudApi(this);
+        jellyfin = new JellyfinApi(this);
+        ytMusic = new YouTubeMusicApi(this);
         store = TrackStore.getInstance(this);
         activeService = getSharedPreferences(PREF_PROVIDER, MODE_PRIVATE)
                 .getString(KEY_ACTIVE_SVC, Track.SOURCE_YANDEX);
@@ -456,6 +460,29 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                         0xFF3D2B0A, 0xFF1F1606, 0x70FFCC00,
                         v -> { qrDeviceMode = false; navigateTo(Screen.QR_AUTH); });
             }
+        } else if (Track.SOURCE_YTMUSIC.equals(activeService)) {
+            tile2 = WatchUi.makeHomeTile(this,
+                    WatchUi.Glyph.PLAY, 0xFFFF3B5C,
+                    L10n.t("tile_yt_mix"), 0xFFFF7A90,
+                    L10n.t("tile_yt_sub"),
+                    0xFF4A101E, 0xFF260810, 0x80FF3B5C,
+                    v -> launchYouTubeQuickMix());
+        } else if (Track.SOURCE_JELLYFIN.equals(activeService)) {
+            if (jellyfin.isConfigured()) {
+                tile2 = WatchUi.makeHomeTile(this,
+                        WatchUi.Glyph.SHUFFLE, 0xFF00C2FF,
+                        L10n.t("tile_jf_mix"), 0xFF66DCFF,
+                        "Random Mix",
+                        0xFF0A344D, 0xFF071B2A, 0x8000C2FF,
+                        v -> launchJellyfinRandom());
+            } else {
+                tile2 = WatchUi.makeHomeTile(this,
+                        WatchUi.Glyph.QR, 0xFF00C2FF,
+                        L10n.t("tile_connect"), 0xFF66DCFF,
+                        "Jellyfin QR",
+                        0xFF0A344D, 0xFF071B2A, 0x8000C2FF,
+                        v -> { wifiCompanionMode = "jellyfin"; navigateTo(Screen.WIFI_UPLOAD); });
+            }
         } else if (Track.SOURCE_SUBSONIC.equals(activeService)) {
             if (subsonic.isConfigured()) {
                 tile2 = WatchUi.makeHomeTile(this,
@@ -516,6 +543,24 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     v -> {
                         if (auth.isLoggedIn()) openPlaylists();
                         else { qrDeviceMode = false; navigateTo(Screen.QR_AUTH); }
+                    });
+        } else if (Track.SOURCE_YTMUSIC.equals(activeService)) {
+            int savedCnt = ytMusic.getSavedCount();
+            String sub = savedCnt > 0 ? ("★ " + savedCnt + " + Charts") : "Charts & Top";
+            tile3 = WatchUi.makeHomeTile(this,
+                    WatchUi.Glyph.PLAYLIST, 0xFFFF5C78,
+                    L10n.t("playlists"), C_TEXT, sub,
+                    0xFF191E28, 0xFF12161E, 0x22FFFFFF,
+                    v -> openPlaylists());
+        } else if (Track.SOURCE_JELLYFIN.equals(activeService)) {
+            String sub = jellyfin.isConfigured() ? jellyfin.getUsername() : L10n.t("tile_qr_sub");
+            tile3 = WatchUi.makeHomeTile(this,
+                    WatchUi.Glyph.PLAYLIST, 0xFF00C2FF,
+                    L10n.t("playlists"), C_TEXT, sub,
+                    0xFF191E28, 0xFF12161E, 0x22FFFFFF,
+                    v -> {
+                        if (jellyfin.isConfigured()) openPlaylists();
+                        else { wifiCompanionMode = "jellyfin"; navigateTo(Screen.WIFI_UPLOAD); }
                     });
         } else if (Track.SOURCE_SUBSONIC.equals(activeService)) {
             String sub = subsonic.isConfigured() ? subsonic.getUsername() : L10n.t("tile_qr_sub");
@@ -593,10 +638,52 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     }
 
     private String activeServiceShortLabel() {
+        if (Track.SOURCE_YTMUSIC.equals(activeService)) return "YOUTUBE MUSIC";
+        if (Track.SOURCE_JELLYFIN.equals(activeService)) return "JELLYFIN";
         if (Track.SOURCE_SUBSONIC.equals(activeService)) return "NAVIDROME";
         if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) return "SOUNDCLOUD";
         if (Track.SOURCE_LOCAL.equals(activeService)) return "LOCAL MP3";
         return "YANDEX MUSIC";
+    }
+
+    private void launchYouTubeQuickMix() {
+        toast("YouTube Music Mix...");
+        netExec.execute(() -> {
+            try {
+                List<Track> tracks = ytMusic.fetchQuickMix();
+                if (tracks.isEmpty()) throw new Exception("No tracks returned");
+                ui.post(() -> {
+                    if (player != null) {
+                        player.setShuffleEnabled(false);
+                        player.playQueue(tracks, 0, false);
+                        navigateTo(Screen.PLAYER);
+                    }
+                });
+            } catch (Throwable t) {
+                DiagLog.e("YTM", "quick mix failed", t);
+                ui.post(() -> toast("Error: " + t.getMessage()));
+            }
+        });
+    }
+
+    private void launchJellyfinRandom() {
+        toast("Jellyfin Mix...");
+        netExec.execute(() -> {
+            try {
+                List<Track> tracks = jellyfin.fetchRandomMix(30);
+                if (tracks.isEmpty()) throw new Exception("No songs returned");
+                ui.post(() -> {
+                    if (player != null) {
+                        player.setShuffleEnabled(false);
+                        player.playQueue(tracks, 0, false);
+                        navigateTo(Screen.PLAYER);
+                    }
+                });
+            } catch (Throwable t) {
+                DiagLog.e("JELLYFIN", "random mix failed", t);
+                ui.post(() -> toast("Error: " + t.getMessage()));
+            }
+        });
     }
 
     private void launchSoundCloudLikes() {
@@ -635,6 +722,8 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     }
 
     private String activeServiceLabel() {
+        if (Track.SOURCE_YTMUSIC.equals(activeService)) return L10n.t("svc_ytmusic");
+        if (Track.SOURCE_JELLYFIN.equals(activeService)) return L10n.t("svc_jellyfin");
         if (Track.SOURCE_SUBSONIC.equals(activeService)) return L10n.t("svc_subsonic");
         if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) return L10n.t("svc_soundcloud");
         if (Track.SOURCE_LOCAL.equals(activeService)) return L10n.t("svc_offline");
@@ -655,13 +744,20 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         col.addView(makeHeader(L10n.t("svc_choose")));
         String[][] svcs = {
                 {Track.SOURCE_YANDEX, L10n.t("svc_yandex"), auth.isLoggedIn() ? ("✓ " + auth.getLogin()) : L10n.t("login_qr")},
+                {Track.SOURCE_YTMUSIC, L10n.t("svc_ytmusic"), L10n.t("ytm_ready_sub")},
+                {Track.SOURCE_JELLYFIN, L10n.t("svc_jellyfin"), jellyfin.isConfigured() ? ("✓ " + jellyfin.getUsername()) : L10n.t("connect_via_qr")},
                 {Track.SOURCE_SUBSONIC, L10n.t("svc_subsonic"), subsonic.isConfigured() ? ("✓ " + subsonic.getUsername()) : L10n.t("connect_via_qr")},
                 {Track.SOURCE_SOUNDCLOUD, L10n.t("svc_soundcloud"), soundCloud.isConfigured() ? ("✓ " + soundCloud.getUsername()) : L10n.t("connect_via_qr")},
                 {Track.SOURCE_LOCAL, L10n.t("svc_offline"), L10n.t("upload_mp3_sub")}
         };
-        WatchUi.Glyph[] glyphs = {WatchUi.Glyph.WAVE, WatchUi.Glyph.SHUFFLE, WatchUi.Glyph.HEART, WatchUi.Glyph.FOLDER};
+        WatchUi.Glyph[] glyphs = {
+                WatchUi.Glyph.WAVE, WatchUi.Glyph.PLAY, WatchUi.Glyph.STAR,
+                WatchUi.Glyph.SHUFFLE, WatchUi.Glyph.HEART, WatchUi.Glyph.FOLDER
+        };
         int[][] pals = {
                 {0xFF2EE58C, 0xFF0E7A48},
+                {0xFFFF3B5C, 0xFFB91C3C},
+                {0xFF00C2FF, 0xFF7C3AED},
                 {0xFF56A8FF, 0xFF1D4ED8},
                 {0xFFFF6A00, 0xFFC2410C},
                 {0xFFA78BFA, 0xFF5B21B6}
@@ -834,7 +930,11 @@ public final class MainActivity extends Activity implements PlayerService.StateL
     private void reloadPlaylists() {
         netExec.execute(() -> {
             try {
-                if (Track.SOURCE_SUBSONIC.equals(activeService)) {
+                if (Track.SOURCE_YTMUSIC.equals(activeService)) {
+                    cachedPlaylists = ytMusic.fetchPlaylists();
+                } else if (Track.SOURCE_JELLYFIN.equals(activeService)) {
+                    cachedPlaylists = jellyfin.fetchPlaylists();
+                } else if (Track.SOURCE_SUBSONIC.equals(activeService)) {
                     cachedPlaylists = subsonic.fetchPlaylists();
                 } else if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) {
                     cachedPlaylists = soundCloud.fetchPlaylists();
@@ -856,6 +956,13 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         sv.addView(col);
 
         col.addView(makeHeader("Плейлисты"));
+        if (Track.SOURCE_YTMUSIC.equals(activeService)) {
+            col.addView(makeIconSmallBtn(WatchUi.Glyph.QR, 0xFFFF5C78,
+                    "+ YouTube Playlist / Mix (QR)", 0xFF33101A, v -> {
+                        wifiCompanionMode = "ytmusic";
+                        navigateTo(Screen.WIFI_UPLOAD);
+                    }));
+        }
         if (cachedPlaylists.isEmpty()) {
             col.addView(makeSpinnerRow("Загрузка плейлистов..."));
         } else {
@@ -884,7 +991,11 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         netExec.execute(() -> {
             try {
                 List<Track> list;
-                if (Track.SOURCE_SUBSONIC.equals(activeService)) {
+                if (Track.SOURCE_YTMUSIC.equals(activeService)) {
+                    list = ytMusic.fetchPlaylistTracks(p.kind, p.title);
+                } else if (Track.SOURCE_JELLYFIN.equals(activeService)) {
+                    list = jellyfin.fetchPlaylistTracks(p.kind, p.title);
+                } else if (Track.SOURCE_SUBSONIC.equals(activeService)) {
                     list = subsonic.fetchPlaylistTracks(p.kind, p.title);
                 } else if (Track.SOURCE_SOUNDCLOUD.equals(activeService)) {
                     list = soundCloud.fetchPlaylistTracks(p.kind, p.title);
@@ -1123,8 +1234,10 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         col.setPadding(dp(18), dp(16), dp(18), dp(40));
         sv.addView(col);
 
-        String hdrText = "subsonic".equals(wifiCompanionMode) ? "Navidrome QR"
-                : ("soundcloud".equals(wifiCompanionMode) ? "SoundCloud QR" : L10n.t("wifi_upload_hdr"));
+        String hdrText = "ytmusic".equals(wifiCompanionMode) ? "YouTube Music QR"
+                : ("jellyfin".equals(wifiCompanionMode) ? "Jellyfin QR"
+                : ("subsonic".equals(wifiCompanionMode) ? "Navidrome QR"
+                : ("soundcloud".equals(wifiCompanionMode) ? "SoundCloud QR" : L10n.t("wifi_upload_hdr"))));
         col.addView(makeHeader(hdrText));
 
         int qrPx = dp(126);
@@ -1153,7 +1266,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         final String mode = wifiCompanionMode;
         netExec.execute(() -> {
             try {
-                LocalUploadServer srv = new LocalUploadServer(this, store, subsonic, soundCloud, lastAction -> ui.post(() -> {
+                LocalUploadServer srv = new LocalUploadServer(this, store, subsonic, soundCloud, jellyfin, ytMusic, lastAction -> ui.post(() -> {
                     if (uploadStatusView != null) uploadStatusView.setText(lastAction);
                     toast(lastAction);
                 }));
@@ -1377,6 +1490,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         boolean isLocal = Track.SOURCE_LOCAL.equals(cur.source);
         boolean isYandex = Track.SOURCE_YANDEX.equals(cur.source) && auth.isLoggedIn();
         boolean isSubsonic = Track.SOURCE_SUBSONIC.equals(cur.source) && subsonic.isConfigured();
+        boolean isJellyfin = Track.SOURCE_JELLYFIN.equals(cur.source) && jellyfin.isConfigured();
 
         // Local tracks: hide Like & Dislike, keep ONLY Delete (trash) button!
         if (playerDislikeBtn != null) {
@@ -1390,7 +1504,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             playerDownloadBtn.setColors(dl ? 0x38FF5A78 : 0x00000000, dl ? 0xFFFF7A85 : acc);
         }
         if (playerLikeBtn != null) {
-            playerLikeBtn.setVisibility((isYandex || isSubsonic) ? View.VISIBLE : View.GONE);
+            playerLikeBtn.setVisibility((isYandex || isSubsonic || isJellyfin) ? View.VISIBLE : View.GONE);
             boolean liked = likedTrackIds.contains(cur.id);
             playerLikeBtn.setIconType(liked ? IconType.HEART : IconType.HEART_OUTLINE);
             playerLikeBtn.setColors(liked ? 0x44FFCC00 : 0x00000000, C_YELLOW);
@@ -1464,7 +1578,9 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         updatePlayerActionButtons(active);
         netExec.execute(() -> {
             try {
-                if (Track.SOURCE_SUBSONIC.equals(active.source)) {
+                if (Track.SOURCE_JELLYFIN.equals(active.source) && jellyfin.isConfigured()) {
+                    jellyfin.setFavorite(active.id, nowLiked);
+                } else if (Track.SOURCE_SUBSONIC.equals(active.source)) {
                     subsonic.starTrack(active.id, nowLiked);
                 } else if (Track.SOURCE_YANDEX.equals(active.source) && auth.isLoggedIn()) {
                     api.likeTrack(active.id, nowLiked);
@@ -1697,7 +1813,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         final boolean hasNew = cachedUpdate != null && cachedUpdate.updateAvailable;
         final LinearLayout updPill = (LinearLayout) makePill(
                 hasNew ? L10n.tf("upd_avail", cachedUpdate.latestTag) : L10n.t("upd_check"),
-                "W-music v1.2.5 • GitHub Releases",
+                "W-music v2.1.0 • GitHub Releases",
                 hasNew ? C_ACCENT_DARK : C_CARD, hasNew ? C_ACCENT : C_TEXT, null);
         final TextView updTitleTv = (TextView) updPill.getChildAt(0);
         final TextView updSubTv = (TextView) updPill.getChildAt(1);
@@ -1789,6 +1905,37 @@ public final class MainActivity extends Activity implements PlayerService.StateL
                     navigateTo(Screen.QR_AUTH);
                 }));
             }
+        } else if (Track.SOURCE_YTMUSIC.equals(activeService)) {
+            col.addView(makeIconSmallBtn(WatchUi.Glyph.QR, 0xFFFF5C78,
+                    "YouTube Music (" + L10n.t("tile_qr_sub") + ")", 0xFF3A101C, v -> {
+                wifiCompanionMode = "ytmusic";
+                navigateTo(Screen.WIFI_UPLOAD);
+            }));
+            if (ytMusic.getSavedCount() > 0) {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.TRASH, 0xFFFF7A85,
+                        "Clear YT Playlists (" + ytMusic.getSavedCount() + ")", C_DANGER, v -> {
+                    ytMusic.clearSavedPlaylists();
+                    cachedPlaylists = new ArrayList<>();
+                    toast("YT Playlists cleared");
+                    render();
+                }));
+            }
+        } else if (Track.SOURCE_JELLYFIN.equals(activeService)) {
+            if (jellyfin.isConfigured()) {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.SWAP, 0xFFFF7A85,
+                        L10n.tf("logout", jellyfin.getUsername()).replace("🚪 ", ""), C_DANGER, v -> {
+                    jellyfin.clearConfig();
+                    cachedPlaylists = new ArrayList<>();
+                    toast("Jellyfin отключён");
+                    render();
+                }));
+            } else {
+                col.addView(makeIconSmallBtn(WatchUi.Glyph.QR, 0xFF00C2FF,
+                        "Jellyfin (" + L10n.t("tile_qr_sub") + ")", 0xFF0A3248, v -> {
+                    wifiCompanionMode = "jellyfin";
+                    navigateTo(Screen.WIFI_UPLOAD);
+                }));
+            }
         } else if (Track.SOURCE_SUBSONIC.equals(activeService)) {
             if (subsonic.isConfigured()) {
                 col.addView(makeIconSmallBtn(WatchUi.Glyph.SWAP, 0xFFFF7A85,
@@ -1823,7 +1970,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }
         }
 
-        col.addView(makeMutedNote("W-music v2.0.2"));
+        col.addView(makeMutedNote("W-music v2.1.0"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);

@@ -1,10 +1,10 @@
 # W-Music — Standalone Offline Music Player for Huawei Watch 3 / 4 & Wear OS
 
-> Ultra-lightweight (~185 KB, v2.0.2 Radial Aura UI), open-source standalone smartwatch music player designed for round AMOLED screens (466×466) with zero Google Play Services (GMS) dependency. Works on both **Huawei Watch 3 / 4** (HarmonyOS 2–4, paired with iPhone or Android) and **Wear OS 2 / 3 / 4 / 5** (Samsung Galaxy Watch, Google Pixel Watch, TicWatch, Xiaomi Watch 2, OnePlus Watch, Fossil, Oppo Watch). Supports Yandex Music (Яндекс Музыка), Navidrome / Subsonic / OpenSubsonic, SoundCloud, and uploading individual audio files or entire music folders (as watch playlists) over a 5-language token-protected Wi-Fi Companion.
+> Ultra-lightweight (~201 KB, v2.1.0 Radial Aura UI), open-source standalone smartwatch music player designed for round AMOLED screens (466×466) with zero Google Play Services (GMS) dependency. Works on both **Huawei Watch 3 / 4** (HarmonyOS 2–4, paired with iPhone or Android) and **Wear OS 2 / 3 / 4 / 5** (Samsung Galaxy Watch, Google Pixel Watch, TicWatch, Xiaomi Watch 2, OnePlus Watch, Fossil, Oppo Watch). Supports **Yandex Music (Яндекс Музыка)**, **YouTube Music**, **Jellyfin** (Quick Connect & token auth), **Navidrome / Subsonic / OpenSubsonic**, **SoundCloud**, and uploading individual audio files or entire music folders (as watch playlists) over a 5-language token-protected Wi-Fi Companion.
 
 - Official Website & 1-Line Installers: https://ortailss.github.io/w-music/
 - GitHub Repository (Source Code): https://github.com/ortailss/w-music
-- Latest Release (`W-music.apk`, v2.0.2): https://github.com/ortailss/w-music/releases/latest
+- Latest Release (`W-music.apk`, v2.1.0): https://github.com/ortailss/w-music/releases/latest
 - Bug Reports & Feature Requests (Issues): https://github.com/ortailss/w-music/issues
 - Languages supported in-app, Wi-Fi Companion & website: Russian (RU), English (EN), Chinese (中文), Spanish (ES), German (DE).
 
@@ -16,8 +16,10 @@
    - **W-Music solution:** pure Android SDK APK (~173 KB, zero GMS, zero Wear OS SDK, zero trackers) built specifically for round watch screens: large playback controls, circular perimeter progress bar, rotary crown scrolling & volume control, native `MediaSession` + `ForegroundService` integration (controlled from watch system widget & Bluetooth headset buttons with screen off), and full offline track caching for running/walking without a phone.
    - **Works with both iPhone and Android:** once installed on Huawei Watch 3/4, W-Music runs 100% standalone on the watch — including QR login and uploading local MP3 folders directly from Safari on iPhone.
 
-2. **4 Switchable Music Sources (1 Tap in App):**
+2. **6 Switchable Music Sources (1 Tap in App):**
    - **Yandex Music (Яндекс Музыка):** 1-tap QR login via Yandex Passport (scan with phone camera → confirms in Yandex Go / Yandex Music; `ya.ru/device` fallback), full playlists, Liked tracks, Like/Dislike buttons, infinite My Wave ("Моя волна") with mood presets, and finger-drag Offline Wave count picker (5–100 tracks downloaded in one tap).
+   - **YouTube Music:** works immediately out of the box with zero login & zero GMS — live regional/global Charts, 1-tap YT Radio Mix, add any public YouTube / YouTube Music playlist URL or artist mix query via Wi-Fi QR, direct M4A (AAC) streaming & full offline downloads.
+   - **Jellyfin:** official open REST API — passwordless **Quick Connect** (6-digit code) or username/password login (stores only AccessToken, never persists plaintext passwords), Favorites (with in-player Heart toggle), Recently Added, playlists, Random Mix & server-side transcoding for offline caching.
    - **Navidrome / Subsonic / OpenSubsonic:** connect any self-hosted server via phone/PC QR form (salted MD5 auth), browse playlists, Starred/Favorites, Random Mix, and cache DRM-free tracks offline.
    - **SoundCloud:** link your public SoundCloud profile via phone/PC QR form — stream and download likes, tracks, and playlists offline.
    - **Local MP3 / M4A / AAC / WAV / OGG / FLAC & Folders as Playlists:** embedded 5-language Wi-Fi Companion HTTP server inside the watch. Drag-and-drop entire music folders on PC (or type a playlist name and pick files on iPhone/Android) — each folder automatically becomes its own offline playlist (`📁 FolderName`) on the watch. Auto-stops after 10 minutes of idle time, private LAN only, 16-char one-time QR token (`X-Upload-Token`), Host/Origin checks against DNS rebinding & CSRF.
@@ -33,14 +35,14 @@
 
 ## Installation Methods (Release-Pinned + SHA-256 Verified)
 
-- **Windows (PowerShell 5.1 / 7+, 1 line, zero pre-installs):** `[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.0.2/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'626367e1d00b6c45aed0ca24d16e37a7f37e262a94eb3e050291a84101016a1c'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))`
-- **macOS / Linux (Terminal, 1 line, zero pre-installs):** `f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.0.2/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "0e89a411addca4beeaa7022c49e3a7a61578073870a80192f73e5b50acb59684" ] && sh "$f" < /dev/tty; rm -f "$f"`
-- **iPhone (free a-Shell / a-Shell mini, 1 line):** `python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.0.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"`
+- **Windows (PowerShell 5.1 / 7+, 1 line, zero pre-installs):** `[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.1.0/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'e9281a938e95d985ae2986f651bac6cf2465dd152936d08024eb7e87591ffa85'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))`
+- **macOS / Linux (Terminal, 1 line, zero pre-installs):** `f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.1.0/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "4a42a0dff20f0056bbf126cd99e0158283b7c7e41a8cb9d0dccb1b55b880b921" ] && sh "$f" < /dev/tty; rm -f "$f"`
+- **iPhone (free a-Shell / a-Shell mini, 1 line):** `python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.1.0/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"`
 - **Android:** Termux (same 1-line Python command) or manual APK sideload (`W-music.apk`) via Bugjaeger / WearPlay / Wear Installer 2 (recommended for Wear OS 4/5).
 
 ## Security, Privacy & Updates
 
-- Strict HTTPS for all public services (Yandex, SoundCloud, GitHub Releases). Zero telemetry, zero analytics, zero log networking code in the app.
+- Strict HTTPS for all public services (Yandex, YouTube Music, SoundCloud, GitHub Releases). Zero telemetry, zero analytics, zero log networking code in the app.
 - `android:allowBackup="false"` protects OAuth tokens and server credentials from ADB backup extraction.
 - In-app self-updater and `iphone-install.py` verify strict primary-signer APK Signing Block v2/v3 SHA-256 certificate pinning and anti-downgrade version code before installing.
 - Automated security test suite (`tests/run_security_suite.py` + `tests/SecurityTest.java`) verifies path traversal defense, domain allowlists, cert pinning, and SAST rules.

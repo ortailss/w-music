@@ -4,10 +4,12 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Unified track model supporting Yandex Music, Subsonic/Navidrome, SoundCloud, and local files.
+ * Unified track model supporting Yandex Music, YouTube Music, Jellyfin, Subsonic/Navidrome, SoundCloud, and local files.
  */
 public final class Track {
     public static final String SOURCE_YANDEX = "yandex";
+    public static final String SOURCE_YTMUSIC = "ytmusic";
+    public static final String SOURCE_JELLYFIN = "jellyfin";
     public static final String SOURCE_SUBSONIC = "subsonic";
     public static final String SOURCE_SOUNDCLOUD = "soundcloud";
     public static final String SOURCE_LOCAL = "local";

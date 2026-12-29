@@ -83,10 +83,18 @@ public final class L10n {
         add("wave_dl_btn", "⬇ Download Wave", "⬇ Скачать Волну в дорогу", "⬇ 下载离线电台", "⬇ Descargar Onda", "⬇ Mix laden");
         add("svc_choose", "Choose service", "Выбор сервиса", "选择音乐服务", "Elegir servicio", "Dienst wählen");
         add("svc_yandex", "Yandex Music", "Яндекс Музыка", "Yandex 音乐", "Yandex Music", "Yandex Music");
+        add("svc_ytmusic", "YouTube Music", "YouTube Music", "YouTube Music", "YouTube Music", "YouTube Music");
+        add("svc_jellyfin", "Jellyfin", "Jellyfin", "Jellyfin", "Jellyfin", "Jellyfin");
         add("svc_subsonic", "Navidrome / Subsonic", "Navidrome / Subsonic", "Navidrome / Subsonic", "Navidrome / Subsonic", "Navidrome / Subsonic");
         add("svc_soundcloud", "SoundCloud", "SoundCloud", "SoundCloud", "SoundCloud", "SoundCloud");
         add("svc_offline", "Local MP3 only", "Только свои MP3", "仅本地音乐", "Solo MP3 locales", "Nur lokale MP3s");
         add("connect_via_qr", "Setup via phone/PC QR", "Настроить по QR с телефона/ПК", "扫码用手机/电脑配置", "Configurar por QR", "Per QR einrichten");
+        add("ytm_ready_sub", "Charts + QR playlists", "Чарты + плейлисты по QR", "榜单 + 扫码添加歌单", "Éxitos + listas QR", "Charts + QR-Listen");
+        add("jf_favorites", "♥ Jellyfin Favorites", "♥ Избранное Jellyfin", "♥ Jellyfin 收藏", "♥ Favoritos Jellyfin", "♥ Jellyfin Favoriten");
+        add("jf_recent", "★ Recently Added", "★ Недавно добавлено", "★ 最近添加", "★ Recientes", "★ Kürzlich hinzugefügt");
+        add("tile_yt_mix", "YT Mix", "YT Микс", "YT 电台", "Mix YT", "YT-Mix");
+        add("tile_yt_sub", "Charts & Radio", "Чарты и радио", "榜单与电台", "Éxitos y radio", "Charts & Radio");
+        add("tile_jf_mix", "Jellyfin Mix", "Jellyfin Микс", "Jellyfin 随机", "Mix Jellyfin", "Jellyfin-Mix");
         add("random_mix", "🎲 Random Mix", "🎲 Случайный микс", "🎲 随机电台", "🎲 Mix aleatorio", "🎲 Zufallsmix");
         add("sc_likes", "♥ SoundCloud Likes", "♥ Лайки SoundCloud", "♥ SoundCloud 喜欢", "♥ Favoritos SoundCloud", "♥ SoundCloud Likes");
         add("sc_tracks", "♫ User Tracks", "♫ Треки профиля", "♫ 用户曲目", "♫ Pistas del perfil", "♫ Profil-Titel");
