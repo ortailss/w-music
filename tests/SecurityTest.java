@@ -90,6 +90,9 @@ public final class SecurityTest {
         check("YTM blocks CRLF header injection in cookie", crlfBlocked);
         String sh = YouTubeMusicApi.computeSapisidHash(1700000000L, "test_sapisid", "https://music.youtube.com");
         check("YTM SAPISIDHASH format valid", sh.startsWith("SAPISIDHASH 1700000000_") && sh.length() == "SAPISIDHASH 1700000000_".length() + 40);
+        byte[] id3Sample = new byte[]{'I','D','3', 3, 0, 0, 0, 0, 0, 4, 1, 2, 3, 4, (byte)0xFF, (byte)0xF1};
+        check("YTM id3PrefixLength strips ID3v2 header", YouTubeMusicApi.id3PrefixLength(id3Sample) == 14);
+        check("YTM id3PrefixLength ignores raw ADTS", YouTubeMusicApi.id3PrefixLength(new byte[]{(byte)0xFF, (byte)0xF1, 0, 0, 0, 0, 0, 0, 0, 0}) == 0);
 
         // 5c. Jellyfin URL & itemId validation
         check("JF normalizes https URL", "https://jf.example.com".equals(JellyfinApi.normalizeAndValidateServerUrl("jf.example.com/")));

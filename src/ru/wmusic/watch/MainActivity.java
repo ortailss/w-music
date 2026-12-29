@@ -745,23 +745,23 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         col.addView(makeHeader(L10n.t("svc_choose")));
         String[][] svcs = {
                 {Track.SOURCE_YANDEX, L10n.t("svc_yandex"), auth.isLoggedIn() ? ("✓ " + auth.getLogin()) : L10n.t("login_qr")},
-                {Track.SOURCE_YTMUSIC, L10n.t("svc_ytmusic"), ytMusic.isLoggedIn() ? ("✓ " + ytMusic.getAccountName()) : L10n.t("ytm_ready_sub")},
                 {Track.SOURCE_JELLYFIN, L10n.t("svc_jellyfin"), jellyfin.isConfigured() ? ("✓ " + jellyfin.getUsername()) : L10n.t("connect_via_qr")},
                 {Track.SOURCE_SUBSONIC, L10n.t("svc_subsonic"), subsonic.isConfigured() ? ("✓ " + subsonic.getUsername()) : L10n.t("connect_via_qr")},
                 {Track.SOURCE_SOUNDCLOUD, L10n.t("svc_soundcloud"), soundCloud.isConfigured() ? ("✓ " + soundCloud.getUsername()) : L10n.t("connect_via_qr")},
-                {Track.SOURCE_LOCAL, L10n.t("svc_offline"), L10n.t("upload_mp3_sub")}
+                {Track.SOURCE_LOCAL, L10n.t("svc_offline"), L10n.t("upload_mp3_sub")},
+                {Track.SOURCE_YTMUSIC, L10n.t("svc_ytmusic"), ytMusic.isLoggedIn() ? ("✓ " + ytMusic.getAccountName()) : L10n.t("ytm_ready_sub")}
         };
         WatchUi.Glyph[] glyphs = {
-                WatchUi.Glyph.WAVE, WatchUi.Glyph.PLAY, WatchUi.Glyph.STAR,
-                WatchUi.Glyph.SHUFFLE, WatchUi.Glyph.HEART, WatchUi.Glyph.FOLDER
+                WatchUi.Glyph.WAVE, WatchUi.Glyph.STAR, WatchUi.Glyph.SHUFFLE,
+                WatchUi.Glyph.HEART, WatchUi.Glyph.FOLDER, WatchUi.Glyph.PLAY
         };
         int[][] pals = {
                 {0xFF2EE58C, 0xFF0E7A48},
-                {0xFFFF3B5C, 0xFFB91C3C},
                 {0xFF00C2FF, 0xFF7C3AED},
                 {0xFF56A8FF, 0xFF1D4ED8},
                 {0xFFFF6A00, 0xFFC2410C},
-                {0xFFA78BFA, 0xFF5B21B6}
+                {0xFFA78BFA, 0xFF5B21B6},
+                {0xFFFF3B5C, 0xFFB91C3C}
         };
         for (int i = 0; i < svcs.length; i++) {
             final String[] s = svcs[i];
@@ -1817,7 +1817,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         final boolean hasNew = cachedUpdate != null && cachedUpdate.updateAvailable;
         final LinearLayout updPill = (LinearLayout) makePill(
                 hasNew ? L10n.tf("upd_avail", cachedUpdate.latestTag) : L10n.t("upd_check"),
-                "W-music v2.2.0 • GitHub Releases",
+                "W-music v2.2.1 • GitHub Releases",
                 hasNew ? C_ACCENT_DARK : C_CARD, hasNew ? C_ACCENT : C_TEXT, null);
         final TextView updTitleTv = (TextView) updPill.getChildAt(0);
         final TextView updSubTv = (TextView) updPill.getChildAt(1);
@@ -1983,7 +1983,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }
         }
 
-        col.addView(makeMutedNote("W-music v2.2.0"));
+        col.addView(makeMutedNote("W-music v2.2.1"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);

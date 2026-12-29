@@ -9,7 +9,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $Repo = "ortailss/w-music"
 $Pkg = "ru.wmusic.watch"
-$ReleaseTag = "v2.2.0"
+$ReleaseTag = "v2.2.1"
 $PyUrl = "https://github.com/$Repo/releases/download/$ReleaseTag/iphone-install.py"
 $PySha256 = "d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12"
 $ApkUrl = if ($env:WMUSIC_APK_URL) { $env:WMUSIC_APK_URL } else { "https://github.com/$Repo/releases/download/$ReleaseTag/W-music.apk" }

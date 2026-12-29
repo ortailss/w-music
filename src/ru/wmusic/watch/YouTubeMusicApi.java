@@ -22,6 +22,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -40,19 +44,24 @@ public final class YouTubeMusicApi {
 
     private static final String YTM_ORIGIN = "https://music.youtube.com";
     private static final String WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
-    private static final String IOS_UA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
-    private static final String IOS_CLIENT_VER = "20.10.4";
+    private static final String VISIONOS_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+    private static final String VISIONOS_CLIENT_VER = "1.02";
     private static final String WEB_CLIENT_VER = "1.20250101.01.00";
 
     private static final long MAX_TRACK_BYTES = 80L * 1024 * 1024;
     private static final int MAX_HTTP_TEXT_BYTES = 5 * 1024 * 1024;
     private static final int MAX_COOKIE_LEN = 12288;
+    private static final long VISITOR_TTL_MS = 25L * 60_000L;
     private static final Pattern VIDEO_ID_RE = Pattern.compile("^[A-Za-z0-9_-]{11}$");
     private static final Pattern PLAYLIST_ID_RE = Pattern.compile("^[A-Za-z0-9_-]{2,80}$");
     private static final Pattern URL_LIST_PARAM_RE = Pattern.compile("[?&]list=([A-Za-z0-9_-]{6,80})");
     private static final Pattern CURL_COOKIE_RE = Pattern.compile("(?i)(?:-H\\s+['\"]cookie:\\s*|-b\\s+['\"])([^'\"\\r\\n]+)['\"]");
+    private static final Pattern VISITOR_DATA_RE = Pattern.compile("\"(Cg[A-Za-z0-9_%-]{15,})\"");
+    private static final Pattern HLS_URI_RE = Pattern.compile("URI=\"([^\"]+)\"");
 
     private final SharedPreferences sp;
+    private volatile String cachedVisitorData = "";
+    private volatile long cachedVisitorAtMs = 0L;
 
     public YouTubeMusicApi(Context ctx) {
         this.sp = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -310,63 +319,119 @@ public final class YouTubeMusicApi {
         return all;
     }
 
+    public Map<String, String> getStreamHeaders() {
+        Map<String, String> h = new LinkedHashMap<>();
+        h.put("User-Agent", VISIONOS_UA);
+        return h;
+    }
+
+    /**
+     * Resolves a direct HLS audio playlist URL (.m3u8, 128 kbps AAC itag 234 or 48 kbps itag 233)
+     * via VISIONOS 1.02 + sw.js_data visitorData (no poToken, no JS challenge, no 1 MB 403 cutoff).
+     * Passed directly to Android MediaPlayer for ~1.5s online playback start!
+     */
+    public String resolveHlsAudioPlaylistUrl(String trackId, int targetKbps) throws Exception {
+        String videoId = stripPrefix(trackId);
+        if (!isSafeVideoId(videoId)) throw new SecurityException("Invalid YouTube videoId");
+
+        String masterUrl = resolveVisionOsHlsMaster(videoId);
+        String master = httpGetValidatedText(masterUrl);
+        String preferItag = (targetKbps > 0 && targetKbps <= 96) ? "/itag/233/" : "/itag/234/";
+        String chosen = null;
+        String fallback = null;
+        for (String line : master.split("\\r?\\n")) {
+            if (line.contains("TYPE=AUDIO") && line.contains("URI=")) {
+                Matcher m = HLS_URI_RE.matcher(line);
+                if (m.find()) {
+                    String u = m.group(1);
+                    if (u.contains(preferItag)) {
+                        chosen = u;
+                        break;
+                    }
+                    fallback = u;
+                }
+            }
+        }
+        String result = chosen != null ? chosen : fallback;
+        if (result == null || result.isEmpty()) {
+            throw new Exception("No HLS audio stream in manifest");
+        }
+        validateTrustedHttpsUrl(result);
+        return result;
+    }
+
+    /**
+     * Downloads a full YouTube Music track offline as a pure ADTS AAC file by fetching VISIONOS HLS
+     * audio segments in parallel (4 worker threads) and stripping per-segment ID3 timestamp headers.
+     */
     public boolean downloadTrackToFile(Track track, File destFile, int targetKbps,
                                        YandexMusicApi.DownloadControl ctrl) throws Exception {
         if (ctrl != null && ctrl.isAborted()) return false;
-        String videoId = stripPrefix(track.id);
-        if (!isSafeVideoId(videoId)) throw new SecurityException("Invalid YouTube videoId");
+        String audioPlUrl = resolveHlsAudioPlaylistUrl(track.id, targetKbps);
+        String playlist = httpGetValidatedText(audioPlUrl);
 
-        String streamUrl = resolveDirectAudioUrl(videoId, targetKbps);
-        URL u = new URL(streamUrl);
-        if (!"https".equalsIgnoreCase(u.getProtocol()) || !isTrustedYouTubeAudioHost(u.getHost())) {
-            throw new SecurityException("Untrusted YouTube stream URL");
+        List<String> segUrls = new ArrayList<>();
+        for (String line : playlist.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("https://")) {
+                validateTrustedHttpsUrl(trimmed);
+                segUrls.add(trimmed);
+            }
         }
+        if (segUrls.isEmpty()) throw new Exception("Empty HLS audio segment list");
+        if (segUrls.size() > 600) throw new Exception("Track too long (>600 HLS segments)");
 
         File tmp = new File(destFile.getParentFile(), destFile.getName() + "." + System.nanoTime() + ".tmp");
-        HttpURLConnection c = openValidatedStream(u);
-        int code = c.getResponseCode();
-        if (code < 200 || code >= 300) {
-            c.disconnect();
-            throw new Exception("YTM Stream HTTP " + code);
-        }
-        long total = c.getContentLengthLong();
-        if (total > MAX_TRACK_BYTES) {
-            c.disconnect();
-            throw new Exception("Track exceeds 80 MB limit");
-        }
-        long read = 0L;
-        int lastPct = -1;
-        try (InputStream is = c.getInputStream(); FileOutputStream fos = new FileOutputStream(tmp)) {
-            byte[] buf = new byte[32768];
-            int r;
-            while ((r = is.read(buf)) != -1) {
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try (FileOutputStream fos = new FileOutputStream(tmp)) {
+            int total = segUrls.size();
+            long written = 0L;
+            int lastPct = -1;
+            int batchSize = 4;
+            for (int base = 0; base < total; base += batchSize) {
                 if (ctrl != null && ctrl.isAborted()) {
-                    try { c.disconnect(); } catch (Throwable ignored) {}
                     tmp.delete();
                     return false;
                 }
-                read += r;
-                if (read > MAX_TRACK_BYTES) {
-                    try { c.disconnect(); } catch (Throwable ignored) {}
-                    throw new Exception("Track exceeds 80 MB limit");
+                int end = Math.min(total, base + batchSize);
+                List<Future<byte[]>> futs = new ArrayList<>(end - base);
+                for (int i = base; i < end; i++) {
+                    final String segUrl = segUrls.get(i);
+                    futs.add(pool.submit((Callable<byte[]>) () -> httpGetValidatedBytes(segUrl)));
                 }
-                fos.write(buf, 0, r);
+                for (Future<byte[]> f : futs) {
+                    if (ctrl != null && ctrl.isAborted()) {
+                        tmp.delete();
+                        return false;
+                    }
+                    byte[] raw = f.get();
+                    int off = id3PrefixLength(raw);
+                    int len = raw.length - off;
+                    if (len > 0) {
+                        written += len;
+                        if (written > MAX_TRACK_BYTES) {
+                            throw new Exception("Track exceeds 80 MB limit");
+                        }
+                        fos.write(raw, off, len);
+                    }
+                }
                 if (ctrl != null && ctrl.shouldYield()) {
                     try { Thread.sleep(120L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
                 }
-                if (ctrl != null && total > 0) {
-                    int pct = (int) Math.min(100L, (read * 100L) / total);
-                    if (pct >= lastPct + 12 || pct == 100) {
+                if (ctrl != null) {
+                    int pct = Math.min(100, (end * 100) / total);
+                    if (pct >= lastPct + 10 || pct == 100) {
                         lastPct = pct;
                         ctrl.onProgress(pct);
                     }
                 }
             }
+            if (written < 1024L) throw new Exception("Downloaded YouTube audio is empty");
         } catch (Throwable t) {
             tmp.delete();
             throw t;
         } finally {
-            c.disconnect();
+            pool.shutdownNow();
         }
         if (ctrl != null && ctrl.isAborted()) {
             tmp.delete();
@@ -379,14 +444,119 @@ public final class YouTubeMusicApi {
         return true;
     }
 
-    private HttpURLConnection openValidatedStream(URL initial) throws Exception {
-        URL cur = initial;
+    private synchronized String ensureVisitorData(boolean forceRefresh) throws Exception {
+        long now = System.currentTimeMillis();
+        if (!forceRefresh && !cachedVisitorData.isEmpty() && (now - cachedVisitorAtMs) < VISITOR_TTL_MS) {
+            return cachedVisitorData;
+        }
+        HttpURLConnection c = (HttpURLConnection) new URL("https://www.youtube.com/sw.js_data").openConnection();
+        c.setConnectTimeout(10_000);
+        c.setReadTimeout(12_000);
+        c.setRequestProperty("User-Agent", VISIONOS_UA);
+        int code = c.getResponseCode();
+        InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        if (is != null) {
+            byte[] buf = new byte[8192];
+            int r;
+            int total = 0;
+            while ((r = is.read(buf)) != -1 && total < 512 * 1024) {
+                baos.write(buf, 0, r);
+                total += r;
+            }
+            is.close();
+        }
+        c.disconnect();
+        if (code < 200 || code >= 300) throw new Exception("YouTube sw.js_data HTTP " + code);
+        Matcher m = VISITOR_DATA_RE.matcher(baos.toString("UTF-8"));
+        if (!m.find()) throw new Exception("YouTube visitorData not found");
+        cachedVisitorData = m.group(1);
+        cachedVisitorAtMs = now;
+        return cachedVisitorData;
+    }
+
+    private String resolveVisionOsHlsMaster(String videoId) throws Exception {
+        String vd = ensureVisitorData(false);
+        JSONObject res = postVisionOsPlayer(videoId, vd);
+        JSONObject ps = res.optJSONObject("playabilityStatus");
+        String status = ps != null ? ps.optString("status", "") : "";
+        if (!"OK".equals(status)) {
+            // Retry once with freshly fetched visitorData
+            vd = ensureVisitorData(true);
+            res = postVisionOsPlayer(videoId, vd);
+            ps = res.optJSONObject("playabilityStatus");
+            status = ps != null ? ps.optString("status", "") : "";
+        }
+        if (!"OK".equals(status)) {
+            String reason = ps != null ? ps.optString("reason", status) : "Unavailable";
+            throw new Exception("YouTube: " + reason);
+        }
+        JSONObject sd = res.optJSONObject("streamingData");
+        String hls = sd != null ? sd.optString("hlsManifestUrl", "") : "";
+        if (hls.isEmpty()) throw new Exception("No HLS manifest returned");
+        validateTrustedHttpsUrl(hls);
+        return hls;
+    }
+
+    private JSONObject postVisionOsPlayer(String videoId, String visitorData) throws Exception {
+        JSONObject client = new JSONObject();
+        client.put("clientName", "VISIONOS");
+        client.put("clientVersion", VISIONOS_CLIENT_VER);
+        client.put("deviceMake", "Apple");
+        client.put("deviceModel", "RealityDevice17,1");
+        client.put("userAgent", VISIONOS_UA);
+        client.put("osName", "visionOS");
+        client.put("osVersion", "26.5.23O471");
+        client.put("hl", "en");
+        client.put("visitorData", visitorData);
+        JSONObject ctx = new JSONObject();
+        ctx.put("client", client);
+        JSONObject body = new JSONObject();
+        body.put("context", ctx);
+        body.put("videoId", videoId);
+        body.put("contentCheckOk", true);
+        body.put("racyCheckOk", true);
+
+        HttpURLConnection c = (HttpURLConnection) new URL(
+                "https://www.youtube.com/youtubei/v1/player?prettyPrint=false").openConnection();
+        c.setRequestMethod("POST");
+        c.setConnectTimeout(10_000);
+        c.setReadTimeout(15_000);
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        c.setRequestProperty("User-Agent", VISIONOS_UA);
+        c.setRequestProperty("X-YouTube-Client-Name", "101");
+        c.setRequestProperty("X-YouTube-Client-Version", VISIONOS_CLIENT_VER);
+        c.setRequestProperty("X-Goog-Visitor-Id", visitorData);
+        c.setRequestProperty("Origin", "https://www.youtube.com");
+        byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+        c.setFixedLengthStreamingMode(payload.length);
+        try (OutputStream os = c.getOutputStream()) {
+            os.write(payload);
+        }
+        return readJsonResponse(c, "YTM Player");
+    }
+
+    private void validateTrustedHttpsUrl(String urlStr) throws Exception {
+        URL u = new URL(urlStr);
+        if (!"https".equalsIgnoreCase(u.getProtocol()) || !isTrustedYouTubeAudioHost(u.getHost())) {
+            throw new SecurityException("Untrusted YouTube stream URL");
+        }
+    }
+
+    private String httpGetValidatedText(String urlStr) throws Exception {
+        return new String(httpGetValidatedBytes(urlStr), StandardCharsets.UTF_8);
+    }
+
+    private byte[] httpGetValidatedBytes(String urlStr) throws Exception {
+        URL cur = new URL(urlStr);
+        validateTrustedHttpsUrl(urlStr);
         for (int hop = 0; hop < 4; hop++) {
             HttpURLConnection c = (HttpURLConnection) cur.openConnection();
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(10_000);
-            c.setReadTimeout(25_000);
-            c.setRequestProperty("User-Agent", IOS_UA);
+            c.setReadTimeout(20_000);
+            c.setRequestProperty("User-Agent", VISIONOS_UA);
             int code = c.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = c.getHeaderField("Location");
@@ -399,75 +569,38 @@ public final class YouTubeMusicApi {
                 cur = next;
                 continue;
             }
-            return c;
+            if (code < 200 || code >= 300) {
+                c.disconnect();
+                throw new Exception("YTM Stream HTTP " + code);
+            }
+            ByteArrayOutputStream baos = new ByteArrayOutputStream(32768);
+            try (InputStream is = c.getInputStream()) {
+                byte[] buf = new byte[16384];
+                int r;
+                int total = 0;
+                while ((r = is.read(buf)) != -1) {
+                    total += r;
+                    if (total > MAX_HTTP_TEXT_BYTES) {
+                        throw new Exception("YTM segment too large");
+                    }
+                    baos.write(buf, 0, r);
+                }
+            } finally {
+                c.disconnect();
+            }
+            return baos.toByteArray();
         }
         throw new Exception("Too many YouTube redirects");
     }
 
-    private String resolveDirectAudioUrl(String videoId, int targetKbps) throws Exception {
-        JSONObject client = new JSONObject();
-        client.put("clientName", "IOS");
-        client.put("clientVersion", IOS_CLIENT_VER);
-        client.put("hl", effectiveHl());
-        client.put("gl", "US");
-        JSONObject ctx = new JSONObject();
-        ctx.put("client", client);
-        JSONObject body = new JSONObject();
-        body.put("context", ctx);
-        body.put("videoId", videoId);
-        body.put("contentCheckOk", true);
-        body.put("racyCheckOk", true);
-
-        HttpURLConnection c = (HttpURLConnection) new URL(
-                "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false").openConnection();
-        c.setRequestMethod("POST");
-        c.setConnectTimeout(10_000);
-        c.setReadTimeout(15_000);
-        c.setDoOutput(true);
-        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        c.setRequestProperty("User-Agent", IOS_UA);
-        c.setRequestProperty("X-YouTube-Client-Name", "5");
-        c.setRequestProperty("X-YouTube-Client-Version", IOS_CLIENT_VER);
-        byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
-        c.setFixedLengthStreamingMode(payload.length);
-        try (OutputStream os = c.getOutputStream()) {
-            os.write(payload);
-        }
-        JSONObject res = readJsonResponse(c, "YTM Player");
-        JSONObject ps = res.optJSONObject("playabilityStatus");
-        String status = ps != null ? ps.optString("status", "") : "";
-        if (!"OK".equals(status)) {
-            String reason = ps != null ? ps.optString("reason", status) : "Unavailable";
-            throw new Exception("YouTube: " + reason);
-        }
-        JSONObject sd = res.optJSONObject("streamingData");
-        JSONArray af = sd != null ? sd.optJSONArray("adaptiveFormats") : null;
-        if (af == null) throw new Exception("No adaptive audio streams");
-
-        // Prefer audio/mp4 (AAC M4A, itag 140 ~128kbps or itag 139 ~48kbps) for universal Android MediaPlayer support
-        String bestUrl = null;
-        int bestScore = -1;
-        boolean preferLow = targetKbps > 0 && targetKbps <= 128;
-        for (int i = 0; i < af.length(); i++) {
-            JSONObject f = af.optJSONObject(i);
-            if (f == null) continue;
-            String mime = f.optString("mimeType", "");
-            String url = f.optString("url", "");
-            if (url.isEmpty() || !mime.startsWith("audio/")) continue;
-            int bitrate = f.optInt("bitrate", 0);
-            int itag = f.optInt("itag", 0);
-            int score = 0;
-            if (mime.startsWith("audio/mp4")) score += 1000;
-            if (itag == 140) score += preferLow ? 400 : 800;
-            else if (itag == 139) score += preferLow ? 500 : 200;
-            else score += Math.min(500, bitrate / 400);
-            if (score > bestScore) {
-                bestScore = score;
-                bestUrl = url;
-            }
-        }
-        if (bestUrl == null) throw new Exception("No direct audio URL found");
-        return bestUrl;
+    /** Returns byte offset past a leading ID3v2 tag (e.g. HLS AAC timestamp header), or 0 if none. */
+    public static int id3PrefixLength(byte[] data) {
+        if (data == null || data.length < 10) return 0;
+        if (data[0] != 'I' || data[1] != 'D' || data[2] != '3') return 0;
+        int sz = ((data[6] & 0x7F) << 21) | ((data[7] & 0x7F) << 14)
+                | ((data[8] & 0x7F) << 7) | (data[9] & 0x7F);
+        int end = 10 + sz;
+        return (end > 0 && end <= data.length) ? end : 0;
     }
 
     // ==================== PARSERS & HELPERS ====================

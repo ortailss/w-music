@@ -601,7 +601,30 @@ public final class PlayerService extends Service {
             return;
         }
 
-        // 3) Online track (Yandex / Subsonic / SoundCloud): abortable burst-download to stream_cache
+        // 3) Online YouTube Music: stream HLS AAC directly via MediaPlayer for instant ~1.5s start!
+        if (Track.SOURCE_YTMUSIC.equals(target.source)) {
+            ioExec.execute(() -> {
+                try {
+                    if (gen != playGeneration) return;
+                    String hlsUrl = ytMusic.resolveHlsAudioPlaylistUrl(target.id, targetKbps);
+                    if (gen != playGeneration) return;
+                    mainHandler.post(() -> startMediaPlayer(target, hlsUrl, ytMusic.getStreamHeaders(), false, false, gen));
+                } catch (Throwable t) {
+                    if (gen != playGeneration) return;
+                    DiagLog.e("PLAYER", "ytmusic stream failed track=" + target.id, t);
+                    mainHandler.post(() -> {
+                        if (gen != playGeneration) return;
+                        isPreparing = false;
+                        releaseTransitionLock();
+                        statusText = "Ошибка: " + t.getMessage();
+                        notifyUi();
+                    });
+                }
+            });
+            return;
+        }
+
+        // 4) Online track (Yandex / Jellyfin / Subsonic / SoundCloud): abortable burst-download to stream_cache
         ioExec.execute(() -> {
             try {
                 if (gen != playGeneration) return;
@@ -643,6 +666,7 @@ public final class PlayerService extends Service {
         for (int step = 1; step <= maxLookahead; step++) {
             Track nt = queue.get((currentIndex + step) % queue.size());
             if (nt != null && !Track.SOURCE_LOCAL.equals(nt.source)
+                    && !Track.SOURCE_YTMUSIC.equals(nt.source)
                     && store.getLocalPath(nt.id) == null
                     && store.getCachedPath(nt.id) == null) {
                 upcoming.add(nt);
@@ -677,6 +701,11 @@ public final class PlayerService extends Service {
     }
 
     private void startMediaPlayer(Track track, String dataSource, boolean offline, boolean fromCache, final int gen) {
+        startMediaPlayer(track, dataSource, null, offline, fromCache, gen);
+    }
+
+    private void startMediaPlayer(Track track, String dataSource, java.util.Map<String, String> headers,
+                                  boolean offline, boolean fromCache, final int gen) {
         if (gen != playGeneration) return;
         releasePlayer();
         if (!requestAudioFocus()) {
@@ -692,7 +721,11 @@ public final class PlayerService extends Service {
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build());
             mp.setLooping(loopSingle || repeatMode == REPEAT_ONE);
-            mp.setDataSource(dataSource);
+            if (headers != null && !headers.isEmpty()) {
+                mp.setDataSource(this, android.net.Uri.parse(dataSource), headers);
+            } else {
+                mp.setDataSource(dataSource);
+            }
             mp.setOnPreparedListener(player -> {
                 if (gen != playGeneration) return;
                 isPreparing = false;
