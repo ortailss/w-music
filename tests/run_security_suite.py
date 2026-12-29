@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Automated Security & Hardening Test Suite for W-music.
+Automated Security & Hardening Test Suite for W-Music.
 Covers:
   1. JVM unit tests (TrackStore, SoundCloudApi, UpdateManager, SubsonicApi)
   2. Python installer security tests (cert pinning, private IP enforcement, injection blocking)
@@ -278,6 +278,16 @@ def run_sast_checks():
         fail("WatchUi missing cached RadialGradient or onDetachedFromWindow cleanup")
     ok("WatchUi shader caching & lifecycle cleanup verified")
 
+    # Service switcher order invariant: Local MP3 ALWAYS first, YouTube Music ALWAYS last
+    ma_txt = open("src/ru/wmusic/watch/MainActivity.java", encoding="utf-8").read()
+    m_svcs = re.search(r"renderServices\(\)\s*\{.*?String\[\]\[\]\s+svcs\s*=\s*\{(.*?)\};", ma_txt, re.S)
+    if not m_svcs:
+        fail("MainActivity.renderServices() svcs array not found")
+    svc_order = re.findall(r"Track\.(SOURCE_[A-Z0-9_]+)", m_svcs.group(1))
+    if not svc_order or svc_order[0] != "SOURCE_LOCAL" or svc_order[-1] != "SOURCE_YTMUSIC":
+        fail(f"Service order invariant violated: got {svc_order} (expected SOURCE_LOCAL first, SOURCE_YTMUSIC last)")
+    ok(f"Service switcher order invariant verified ({svc_order[0]} first, {svc_order[-1]} last)")
+
 
 def run_web_and_i18n_checks():
     print("\n4) Website & Wi-Fi Companion JS/JSON-LD/i18n Checks")
@@ -310,7 +320,7 @@ def run_web_and_i18n_checks():
 
 
 if __name__ == "__main__":
-    print("=== W-music Automated Security & Hardening Suite ===")
+    print("=== W-Music Automated Security & Hardening Suite ===")
     run_java_security_tests()
     run_installer_security_tests()
     run_sast_checks()

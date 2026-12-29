@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-W-music Installer for iPhone (a-Shell / a-Shell mini) & Python 3.
+W-Music Installer for iPhone (a-Shell / a-Shell mini) & Python 3.
 Zero external dependencies: pure-Python RSA-2048 + streaming Wi-Fi ADB.
 """
 import base64
@@ -404,7 +404,7 @@ def verify_apk_cert_pin(apk_bytes: bytes, expected_hex: str) -> None:
             cert0 = block[cp:cp + cert_len]
             got = hashlib.sha256(cert0).hexdigest()
             if not secrets.compare_digest(got, expected_hex.lower()):
-                raise RuntimeError("ОШИБКА БЕЗОПАСНОСТИ: сертификат подписи APK не совпадает с W-music!")
+                raise RuntimeError("ОШИБКА БЕЗОПАСНОСТИ: сертификат подписи APK не совпадает с W-Music!")
             # Verify signer public_key bytes appear inside cert[0] DER
             sig_pos = sd_end + 8 if pair_id == 0xF05368C0 else sd_end
             if sig_pos + 4 > signer_end:
@@ -503,7 +503,7 @@ def auto_discover_adb():
 
 
 def main():
-    print("=== W-music Installer (iPhone a-Shell / Python) ===")
+    print("=== W-Music Installer (iPhone a-Shell / Python) ===")
     custom_apk = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1].startswith("http") else None
     addr = ""
     while not addr:
@@ -534,7 +534,7 @@ def main():
         print("[2/5] Скачивание, проверка подписи и передача W-music.apk на часы...")
         apk_bytes = download_and_verify_apk(custom_apk)
         adb.push_stream(remote, io.BytesIO(apk_bytes), len(apk_bytes))
-        print("[3/5] Установка W-music на часы...")
+        print("[3/5] Установка W-Music на часы...")
         def _pm_install():
             res = adb.shell(f"pm install -r '{remote}'")
             if "Success" not in res:
@@ -551,13 +551,13 @@ def main():
 
         out = _pm_install()
         if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in out:
-            print("  Обнаружена старая версия с другой подписью — переустанавливаю W-music...")
+            print("  Обнаружена старая версия с другой подписью — переустанавливаю W-Music...")
             adb.shell(f"pm uninstall {PKG}")
             out = _pm_install()
         adb.shell(f"rm -f '{remote}'")
         if "Success" not in out:
             raise RuntimeError(f"Ошибка установки: {out}")
-        print("✓ W-music установлен!")
+        print("✓ W-Music установлен!")
 
         print("[4/5] Выдача прав для стабильного фона и автообновлений...")
         for c in [
@@ -569,9 +569,9 @@ def main():
             f"cmd appops set {PKG} REQUEST_INSTALL_PACKAGES allow",
         ]:
             adb.shell(c)
-        print("[5/5] Запуск W-music на часах...")
+        print("[5/5] Запуск W-Music на часах...")
         adb.shell(f"am start -n {PKG}/.MainActivity")
-        print("✓ ГОТОВО! W-music запущен на часах.")
+        print("✓ ГОТОВО! W-Music запущен на часах.")
         print("  Совет: выключите «Отладку по Wi-Fi» на часах, чтобы экономить батарею.")
     finally:
         adb.close()

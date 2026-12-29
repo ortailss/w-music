@@ -1,22 +1,22 @@
 #!/usr/bin/env sh
-# W-music 1-line installer for macOS & Linux.
+# W-Music 1-line installer for macOS & Linux.
 # Zero extra installs needed: uses real Python 3 (avoids macOS Xcode CLT stub) with SHA-256 verification,
 # or temporarily fetches pinned Google platform-tools r37.0.4 (SHA-256 + ZipSlip check) and cleans up.
 set -eu
 
 REPO="ortailss/w-music"
 PKG="ru.wmusic.watch"
-RELEASE_TAG="v2.2.2"
+RELEASE_TAG="v2.2.3"
 PY_URL="${WMUSIC_PY_URL:-https://github.com/${REPO}/releases/download/${RELEASE_TAG}/iphone-install.py}"
-PY_SHA256="d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12"
+PY_SHA256="040e97f56453d3bf723cd2a40831df6d70d48c35719f88811c1540d36c90a8ba"
 APK_URL="${WMUSIC_APK_URL:-https://github.com/${REPO}/releases/download/${RELEASE_TAG}/W-music.apk}"
-APK_SHA256="92a250647559f339a875b137375ad88fb682ad92e8f865dbc6e5b5157d791b81"
+APK_SHA256="144b9151ab4faf102da97a046c91900d9d9bd383383a1b079d0940bcd1587b45"
 PT_DARWIN_URL="https://dl.google.com/android/repository/platform-tools_r37.0.4-darwin.zip"
 PT_DARWIN_SHA256="afc79bd65189cd57bbd55ee86cecbf5ceac7df986eb44c089fe20b2797112045"
 PT_LINUX_URL="https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip"
 PT_LINUX_SHA256="dc3b78d8707b2163a510bc6a4722515e7735df71282d5112544fceeb96ad9ec8"
 
-echo "=== W-music Installer (macOS / Linux) ==="
+echo "=== W-Music Installer (macOS / Linux) ==="
 
 if [ ! -r /dev/tty ]; then
   echo "Ошибка: требуется интерактивный терминал (/dev/tty недоступен)." >&2
@@ -189,18 +189,18 @@ install_apk() {
   esac
 }
 
-echo "Установка W-music..."
+echo "Установка W-Music..."
 install_apk
 case "$OUT" in
   *INSTALL_FAILED_UPDATE_INCOMPATIBLE*)
-    echo "Обнаружена сборка с другой подписью — переустанавливаю W-music..."
+    echo "Обнаружена сборка с другой подписью — переустанавливаю W-Music..."
     "$ADB" -s "$TARGET" uninstall "$PKG" >/dev/null 2>&1 || true
     install_apk
     ;;
 esac
 
 case "$OUT" in
-  *Success*) echo "✓ W-music установлен!" ;;
+  *Success*) echo "✓ W-Music установлен!" ;;
   *) echo "Ошибка установки: $OUT" >&2; exit 1 ;;
 esac
 
@@ -212,5 +212,5 @@ esac
 "$ADB" -s "$TARGET" shell cmd appops set "$PKG" REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1 || true
 "$ADB" -s "$TARGET" shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1 || true
 
-echo "✓ Готово! W-music запущен на часах."
+echo "✓ Готово! W-Music запущен на часах."
 echo "Совет: выключите «Отладку по Wi-Fi» на часах ради экономии батареи."

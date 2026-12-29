@@ -620,7 +620,7 @@ public final class TrackStore {
                 DiagLog.e("STORE", "generateAmbientTestWav failed", t);
             }
         }
-        return new Track(BUILTIN_TEST_ID, "Тест фона (Ambient)", "W-music Diagnostic",
+        return new Track(BUILTIN_TEST_ID, "Тест фона (Ambient)", "W-Music Diagnostic",
                 20_000L, Track.SOURCE_LOCAL, wav.getAbsolutePath(), "Тест");
     }
 

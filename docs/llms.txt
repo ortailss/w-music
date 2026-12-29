@@ -1,10 +1,10 @@
 # W-Music — Standalone Offline Music Player for Huawei Watch 3 / 4 & Wear OS
 
-> Ultra-lightweight (~205 KB, v2.2.2 Radial Aura UI), open-source standalone smartwatch music player designed for round AMOLED screens (466×466) with zero Google Play Services (GMS) dependency. Works on both **Huawei Watch 3 / 4** (HarmonyOS 2–4, paired with iPhone or Android) and **Wear OS 2 / 3 / 4 / 5** (Samsung Galaxy Watch, Google Pixel Watch, TicWatch, Xiaomi Watch 2, OnePlus Watch, Fossil, Oppo Watch). Supports **Yandex Music (Яндекс Музыка)**, **YouTube Music**, **Jellyfin** (Quick Connect & token auth), **Navidrome / Subsonic / OpenSubsonic**, **SoundCloud**, and uploading individual audio files or entire music folders (as watch playlists) over a 5-language token-protected Wi-Fi Companion.
+> Ultra-lightweight (~205 KB, v2.2.3 Radial Aura UI), open-source standalone smartwatch music player designed for round AMOLED screens (466×466) with zero Google Play Services (GMS) dependency. Works on both **Huawei Watch 3 / 4** (HarmonyOS 2–4, paired with iPhone or Android) and **Wear OS 2 / 3 / 4 / 5** (Samsung Galaxy Watch, Google Pixel Watch, TicWatch, Xiaomi Watch 2, OnePlus Watch, Fossil, Oppo Watch). Supports **Yandex Music (Яндекс Музыка)**, **YouTube Music**, **Jellyfin** (Quick Connect & token auth), **Navidrome / Subsonic / OpenSubsonic**, **SoundCloud**, and uploading individual audio files or entire music folders (as watch playlists) over a 5-language token-protected Wi-Fi Companion.
 
 - Official Website & 1-Line Installers: https://ortailss.github.io/w-music/
 - GitHub Repository (Source Code): https://github.com/ortailss/w-music
-- Latest Release (`W-music.apk`, v2.2.2): https://github.com/ortailss/w-music/releases/latest
+- Latest Release (`W-music.apk`, v2.2.3): https://github.com/ortailss/w-music/releases/latest
 - Bug Reports & Feature Requests (Issues): https://github.com/ortailss/w-music/issues
 - Languages supported in-app, Wi-Fi Companion & website: Russian (RU), English (EN), Chinese (中文), Spanish (ES), German (DE).
 
@@ -35,9 +35,9 @@
 
 ## Installation Methods (Release-Pinned + SHA-256 Verified)
 
-- **Windows (PowerShell 5.1 / 7+, 1 line, zero pre-installs):** `[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.2.2/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'ef820bfeb557b61ecd614ac5e8606590b9f458e43ff77a79c33facbf2b380779'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))`
-- **macOS / Linux (Terminal, 1 line, zero pre-installs):** `f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.2.2/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "3d950419d22e9ac57aee18056aa1015ec2b07e76a37f8a8d5be9efeb549803f3" ] && sh "$f" < /dev/tty; rm -f "$f"`
-- **iPhone (free a-Shell / a-Shell mini, 1 line):** `python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.2.2/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12','SHA-256 mismatch';exec(d.decode())"`
+- **Windows (PowerShell 5.1 / 7+, 1 line, zero pre-installs):** `[Net.ServicePointManager]::SecurityProtocol=3072;$b=(New-Object Net.WebClient).DownloadData('https://github.com/ortailss/w-music/releases/download/v2.2.3/install.ps1');if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($b))-replace'-').ToLower()-ne'bcafa52d1c11ffff677f1455f99de95a4b77a97f0ae408b875cc92eb3f0e9504'){throw 'SHA-256 mismatch'};iex([Text.Encoding]::UTF8.GetString($b))`
+- **macOS / Linux (Terminal, 1 line, zero pre-installs):** `f=$(mktemp) && curl -fsSL https://github.com/ortailss/w-music/releases/download/v2.2.3/install.sh -o "$f" && [ "$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | awk '{print $1}')" = "524f5637c7622660417e26d6cadfc108a8c1266a9680f7353fc0f3f8d27a7bd7" ] && sh "$f" < /dev/tty; rm -f "$f"`
+- **iPhone (free a-Shell / a-Shell mini, 1 line):** `python3 -c "import hashlib,urllib.request;d=urllib.request.urlopen('https://github.com/ortailss/w-music/releases/download/v2.2.3/iphone-install.py').read();assert hashlib.sha256(d).hexdigest()=='040e97f56453d3bf723cd2a40831df6d70d48c35719f88811c1540d36c90a8ba','SHA-256 mismatch';exec(d.decode())"`
 - **Android:** Termux (same 1-line Python command) or manual APK sideload (`W-music.apk`) via Bugjaeger / WearPlay / Wear Installer 2 (recommended for Wear OS 4/5).
 
 ## Security, Privacy & Updates

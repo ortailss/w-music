@@ -27,7 +27,7 @@ public final class InstallResultReceiver extends BroadcastReceiver {
                 }
             }
         } else if (status == PackageInstaller.STATUS_SUCCESS) {
-            Toast.makeText(context, "W-music updated!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(context, "W-Music updated!", Toast.LENGTH_SHORT).show();
         } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
             Toast.makeText(context, "Update cancelled", Toast.LENGTH_SHORT).show();
         } else {

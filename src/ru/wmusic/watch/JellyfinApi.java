@@ -338,7 +338,7 @@ public final class JellyfinApi {
 
     private String buildAuthHeader(String token) {
         StringBuilder sb = new StringBuilder();
-        sb.append("MediaBrowser Client=\"W-music\", Device=\"Smartwatch\", DeviceId=\"")
+        sb.append("MediaBrowser Client=\"W-Music\", Device=\"Smartwatch\", DeviceId=\"")
                 .append(getDeviceId())
                 .append("\", Version=\"2.1.0\"");
         if (token != null && !token.isEmpty()) {

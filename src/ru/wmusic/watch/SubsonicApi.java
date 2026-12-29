@@ -254,7 +254,7 @@ public final class SubsonicApi {
                 + "?u=" + enc(user)
                 + "&t=" + token
                 + "&s=" + salt
-                + "&v=1.16.1&c=W-music&f=json"
+                + "&v=1.16.1&c=W-Music&f=json"
                 + (extraParams == null ? "" : extraParams);
     }
 

@@ -259,7 +259,7 @@ public final class YandexAuth {
         String devId = "wmusic-" + UUID.randomUUID().toString().substring(0, 12);
         String form = "client_id=" + enc(MUSIC_CLIENT_ID)
                 + "&device_id=" + enc(devId)
-                + "&device_name=" + enc("W-music Watch");
+                + "&device_name=" + enc("W-Music Watch");
         HttpResp r = httpRequest("POST", "https://oauth.yandex.ru/device/code",
                 "application/x-www-form-urlencoded", form, null, null);
         if (r.code < 200 || r.code >= 300) {

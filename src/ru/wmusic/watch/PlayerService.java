@@ -220,7 +220,7 @@ public final class PlayerService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "W-music Воспроизведение", NotificationManager.IMPORTANCE_LOW);
+                    CHANNEL_ID, "W-Music Воспроизведение", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             ch.setSound(null, null);
             nm.createNotificationChannel(ch);

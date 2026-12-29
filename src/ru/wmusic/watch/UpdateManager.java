@@ -30,7 +30,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * In-app self-updater for W-music directly from GitHub Releases.
+ * In-app self-updater for W-Music directly from GitHub Releases.
  * - Zero API rate limits: resolves latest release tag via github.com/releases/latest 302 redirect.
  * - Security: HTTPS host allowlist + APK signing certificate SHA-256 pinning against installed app + anti-downgrade.
  * - Works on both Huawei Watch 3/4 (via LocalAdbClient 127.0.0.1:5555) and Wear OS (via PackageInstaller).
@@ -74,7 +74,7 @@ public final class UpdateManager {
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(10_000);
         c.setReadTimeout(10_000);
-        c.setRequestProperty("User-Agent", "W-music/" + curVer);
+        c.setRequestProperty("User-Agent", "W-Music/" + curVer);
         int code = c.getResponseCode();
         String loc = c.getHeaderField("Location");
         c.disconnect();
@@ -132,7 +132,7 @@ public final class UpdateManager {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(12_000);
             conn.setReadTimeout(25_000);
-            conn.setRequestProperty("User-Agent", "W-music-Updater/1.2");
+            conn.setRequestProperty("User-Agent", "W-Music-Updater/1.2");
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");

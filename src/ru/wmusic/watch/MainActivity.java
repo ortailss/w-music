@@ -44,7 +44,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * W-music v1.0 Watch UI — purpose-built for round 466x466 AMOLED screens (Huawei Watch 3/4 & Wear OS).
+ * W-Music Watch UI — purpose-built for round 466x466 AMOLED screens (Huawei Watch 3/4 & Wear OS).
  * - Offline-first grouped playlists + full ForegroundService background downloads
  * - My Wave with mood presets, infinite playback & finger-drag wheel count picker for offline Wave
  * - Wi-Fi QR local music uploader (iPhone, Android, Windows, macOS, Linux)
@@ -743,24 +743,25 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         sv.addView(col);
 
         col.addView(makeHeader(L10n.t("svc_choose")));
+        // Order invariant: Local MP3 (own music) is ALWAYS first; YouTube Music is ALWAYS last.
         String[][] svcs = {
+                {Track.SOURCE_LOCAL, L10n.t("svc_offline"), L10n.t("upload_mp3_sub")},
                 {Track.SOURCE_YANDEX, L10n.t("svc_yandex"), auth.isLoggedIn() ? ("✓ " + auth.getLogin()) : L10n.t("login_qr")},
                 {Track.SOURCE_JELLYFIN, L10n.t("svc_jellyfin"), jellyfin.isConfigured() ? ("✓ " + jellyfin.getUsername()) : L10n.t("connect_via_qr")},
                 {Track.SOURCE_SUBSONIC, L10n.t("svc_subsonic"), subsonic.isConfigured() ? ("✓ " + subsonic.getUsername()) : L10n.t("connect_via_qr")},
                 {Track.SOURCE_SOUNDCLOUD, L10n.t("svc_soundcloud"), soundCloud.isConfigured() ? ("✓ " + soundCloud.getUsername()) : L10n.t("connect_via_qr")},
-                {Track.SOURCE_LOCAL, L10n.t("svc_offline"), L10n.t("upload_mp3_sub")},
                 {Track.SOURCE_YTMUSIC, L10n.t("svc_ytmusic"), ytMusic.isLoggedIn() ? ("✓ " + ytMusic.getAccountName()) : L10n.t("ytm_ready_sub")}
         };
         WatchUi.Glyph[] glyphs = {
-                WatchUi.Glyph.WAVE, WatchUi.Glyph.STAR, WatchUi.Glyph.SHUFFLE,
-                WatchUi.Glyph.HEART, WatchUi.Glyph.FOLDER, WatchUi.Glyph.PLAY
+                WatchUi.Glyph.FOLDER, WatchUi.Glyph.WAVE, WatchUi.Glyph.STAR,
+                WatchUi.Glyph.SHUFFLE, WatchUi.Glyph.HEART, WatchUi.Glyph.PLAY
         };
         int[][] pals = {
+                {0xFFA78BFA, 0xFF5B21B6},
                 {0xFF2EE58C, 0xFF0E7A48},
                 {0xFF00C2FF, 0xFF7C3AED},
                 {0xFF56A8FF, 0xFF1D4ED8},
                 {0xFFFF6A00, 0xFFC2410C},
-                {0xFFA78BFA, 0xFF5B21B6},
                 {0xFFFF3B5C, 0xFFB91C3C}
         };
         for (int i = 0; i < svcs.length; i++) {
@@ -1817,7 +1818,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
         final boolean hasNew = cachedUpdate != null && cachedUpdate.updateAvailable;
         final LinearLayout updPill = (LinearLayout) makePill(
                 hasNew ? L10n.tf("upd_avail", cachedUpdate.latestTag) : L10n.t("upd_check"),
-                "W-music v2.2.2 • GitHub Releases",
+                "W-Music v2.2.3 • GitHub Releases",
                 hasNew ? C_ACCENT_DARK : C_CARD, hasNew ? C_ACCENT : C_TEXT, null);
         final TextView updTitleTv = (TextView) updPill.getChildAt(0);
         final TextView updSubTv = (TextView) updPill.getChildAt(1);
@@ -1983,7 +1984,7 @@ public final class MainActivity extends Activity implements PlayerService.StateL
             }
         }
 
-        col.addView(makeMutedNote("W-music v2.2.2"));
+        col.addView(makeMutedNote("W-Music v2.2.3"));
         col.addView(makeSmallBtn(L10n.t("back"), C_CARD, v -> onBackPressed()));
         root.addView(sv);
         enableCrownScroll(sv);

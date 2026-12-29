@@ -1,17 +1,17 @@
-# W-music 1-line installer for Windows 10/11 (PowerShell 5.1 & 7+)
+# W-Music 1-line installer for Windows 10/11 (PowerShell 5.1 & 7+)
 # Pure ASCII (safe against PS 5.1 ISO-8859-1 / BOM decoding issues).
 # Zero pre-installed tools required: uses real Python 3 if available (with SHA-256 pin),
 # or auto-discovers watch over Wi-Fi ADB, verifies APK v2/v3 signing cert + public key,
-# fetches pinned Google platform-tools (SHA-256 + ZipSlip check), installs W-music, and cleans up.
+# fetches pinned Google platform-tools (SHA-256 + ZipSlip check), installs W-Music, and cleans up.
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Repo = "ortailss/w-music"
 $Pkg = "ru.wmusic.watch"
-$ReleaseTag = "v2.2.2"
+$ReleaseTag = "v2.2.3"
 $PyUrl = "https://github.com/$Repo/releases/download/$ReleaseTag/iphone-install.py"
-$PySha256 = "d2fa9b4f06bfc7fc125dedcc89e1e2f2595cf9b6f99a4c1ba84e40e387373a12"
+$PySha256 = "040e97f56453d3bf723cd2a40831df6d70d48c35719f88811c1540d36c90a8ba"
 $ApkUrl = if ($env:WMUSIC_APK_URL) { $env:WMUSIC_APK_URL } else { "https://github.com/$Repo/releases/download/$ReleaseTag/W-music.apk" }
 $PinCertSha256 = "b77b76743135991a6ab9c9980e1bc5b925089f0016d2532675b927784055444e"
 $PtUrl = "https://dl.google.com/android/repository/platform-tools_r37.0.4-win.zip"
@@ -19,7 +19,7 @@ $PtSha256 = "03970b47fa3fa4115287c1ed1a47226bbee4d7af467abf42b31ddcdbac02722a"
 $TmpDir = Join-Path $env:TEMP ("wmusic-install-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
 $TempAdbExe = $null
 
-Write-Host "=== W-music Installer (Windows PowerShell) ===" -ForegroundColor Green
+Write-Host "=== W-Music Installer (Windows PowerShell) ===" -ForegroundColor Green
 
 function Invoke-Native {
     param([string]$Exe, [string[]]$ArgList)
@@ -365,7 +365,7 @@ try {
     Write-Host "Downloading W-music.apk..."
     $apkPath = Join-Path $TmpDir "W-music.apk"
     Invoke-WebRequest -Uri $ApkUrl -OutFile $apkPath -UseBasicParsing -TimeoutSec 60
-    Write-Host "Verifying W-music APK signature (v2/v3 cert SHA-256 + public key)..."
+    Write-Host "Verifying W-Music APK signature (v2/v3 cert SHA-256 + public key)..."
     Verify-ApkSigningCertPin -ApkPath $apkPath -ExpectedSha256 $PinCertSha256
     Write-Host "[OK] APK signature verified!" -ForegroundColor Green
 
@@ -398,7 +398,7 @@ try {
         return $r.Output
     }
 
-    Write-Host "Installing W-music..."
+    Write-Host "Installing W-Music..."
     $out = Install-WatchApk
     if ($out -match "INSTALL_FAILED_UPDATE_INCOMPATIBLE") {
         Write-Host "Replacing previous build with different signing key..." -ForegroundColor Yellow
@@ -408,7 +408,7 @@ try {
     if ($out -notmatch "Success") {
         throw "Install failed: $out"
     }
-    Write-Host "[OK] W-music installed!" -ForegroundColor Green
+    Write-Host "[OK] W-Music installed!" -ForegroundColor Green
 
     Write-Host "Granting background playback & in-app update permissions..."
     foreach ($shCmd in @(
@@ -423,7 +423,7 @@ try {
         [void](Invoke-Native -Exe $adb -ArgList @("-s", $target, "shell", $shCmd))
     }
 
-    Write-Host "[OK] DONE! W-music is now running on your watch." -ForegroundColor Green
+    Write-Host "[OK] DONE! W-Music is now running on your watch." -ForegroundColor Green
     Write-Host "Tip: disable Wi-Fi Debugging on the watch to save battery." -ForegroundColor DarkGray
 } finally {
     if ($TempAdbExe -and (Test-Path $TempAdbExe)) {

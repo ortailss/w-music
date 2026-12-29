@@ -6,7 +6,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * JVM security & hardening test suite for W-music core classes.
+ * JVM security & hardening test suite for W-Music core classes.
  */
 public final class SecurityTest {
     private static int passed = 0;
